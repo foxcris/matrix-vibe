@@ -1,0 +1,7 @@
+[[hooks]]
+name = "matrix-report"
+type = "post_llm"
+match = "main"
+command = "set -a; . \"$HOME/.vibe/matrix/env\"; set +a; exec \"$HOME/.vibe/matrix/venv/bin/python\" \"$HOME/.vibe/matrix/matrix_vibe_bot.py\" hook"
+timeout = 180.0
+description = "Finale Agenten-Antwort sofort nach der Modell-Antwort in den Matrix-Raum posten (post_llm, finish_reason != tool_call; post_agent wuerde erst beim Turn-Ende feuern und die letzte Antwort verpassen)."

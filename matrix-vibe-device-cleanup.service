@@ -1,0 +1,12 @@
+[Unit]
+Description=Matrix bot account device hygiene (delete stale/foreign devices)
+# Keep-Regel in matrix_vibe_bot.py (cleanup_keep_rule): eigenes Device
+# (store/device_id) + aktive Bot-Devices anderer Instanzen
+# (display_name 'matrix-vibe-bot', last_seen < MATRIX_CLEANUP_FRESH_HOURS)
+# bleiben erhalten. Der Bot prueft zusaetzlich alle MATRIX_CLEANUP_EVERY_POLLS
+# Sync-Polls im laufenden Betrieb.
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.vibe/matrix/env
+ExecStart=%h/.vibe/matrix/venv/bin/python %h/.vibe/matrix/matrix_vibe_bot.py cleanup

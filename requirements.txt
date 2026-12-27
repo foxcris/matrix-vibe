@@ -1,0 +1,2 @@
+matrix-sdk-python>=0.18
+pytest

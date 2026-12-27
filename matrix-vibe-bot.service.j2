@@ -1,0 +1,14 @@
+[Unit]
+Description=Matrix bridge for Vibe CLI (matrix-vibe bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.vibe/matrix/env
+ExecStart=%h/.vibe/matrix/venv/bin/python %h/.vibe/matrix/matrix_vibe_bot.py bot
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

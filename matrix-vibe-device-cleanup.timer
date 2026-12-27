@@ -1,0 +1,9 @@
+[Unit]
+Description=Weekly matrix-vibe device cleanup (stale devices of the bot account)
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
