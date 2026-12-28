@@ -41,7 +41,6 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Optional
 
 log = logging.getLogger("matrix-vibe")
 
@@ -56,7 +55,7 @@ except ImportError:
     SDK_AVAILABLE = False
 
 
-def env(name: str, default: Optional[str] = None, required: bool = False) -> str:
+def env(name: str, default: str | None = None, required: bool = False) -> str:
     value = os.environ.get(name, default)
     if required and not value:
         sys.stderr.write(f"missing required env var: {name}\n")
@@ -84,16 +83,19 @@ class Config:
         if "/" not in vibe_bin:
             resolved = shutil.which(vibe_bin)
             if resolved is None:
-                for candidate in (Path.home() / ".local/bin" / vibe_bin,
-                                  Path("/usr/local/bin") / vibe_bin):
+                for candidate in (
+                    Path.home() / ".local/bin" / vibe_bin,
+                    Path("/usr/local/bin") / vibe_bin,
+                ):
                     if candidate.exists():
                         resolved = str(candidate)
                         break
             if resolved:
                 vibe_bin = resolved
             else:
-                log.warning("vibe binary %r not found in PATH — commands will fail",
-                            vibe_bin)
+                log.warning(
+                    "vibe binary %r not found in PATH — commands will fail", vibe_bin
+                )
         self.vibe_bin = vibe_bin
         self.vibe_agent = env("VIBE_AGENT")  # agent profile for the vibe subprocess
         self.vibe_workdir = env("VIBE_WORKDIR")  # cwd for the vibe subprocess
@@ -110,15 +112,17 @@ class Config:
         # commands, and the known instances (comma-separated, for error msgs).
         self.instance_name = env("MATRIX_INSTANCE_NAME")
         self.default_instance = env("MATRIX_DEFAULT_INSTANCE")
-        self.known_instances = [x.strip() for x in env("MATRIX_INSTANCES").split(",") if x.strip()]
+        self.known_instances = [
+            x.strip() for x in env("MATRIX_INSTANCES").split(",") if x.strip()
+        ]
         self.data_dir = data_dir
 
 
-def parse_command(body: str, prefix: str) -> Optional[str]:
+def parse_command(body: str, prefix: str) -> str | None:
     """Return the prompt if body is a command message, else None."""
     if not body.startswith(prefix):
         return None
-    rest = body[len(prefix):]
+    rest = body[len(prefix) :]
     if rest and rest[0] not in (" ", "\t", "\n"):
         return None  # e.g. "!vibexyz" is not our command
     prompt = rest.strip()
@@ -133,11 +137,11 @@ def parse_instance_command(body: str, prefix: str):
     """
     if not body.startswith(prefix):
         return None, None
-    rest = body[len(prefix):]
+    rest = body[len(prefix) :]
     if not rest:
         return None, None
     if rest[0] == "@":
-        m = re.match(r"@([A-Za-z0-9_.-]+)(?:[ \t\n]+(.*))?$", rest, re.S)
+        m = re.match(r"@([A-Za-z0-9_.-]+)(?:[ \t\n]+(.*))?$", rest, re.DOTALL)
         if not m:
             return None, None
         return m.group(1), (m.group(2) or "").strip()
@@ -149,7 +153,8 @@ def parse_instance_command(body: str, prefix: str):
 # Routing token in commands and posted answers: [s:xxxxxxxx],
 # [<instance> s:xxxxxxxx] (hook prefix) or [s:xxxxxxxx@<instance>].
 SESSION_REF_RE = re.compile(
-    r"\[(?:([A-Za-z0-9_.-]+)[ \t]+)?s:([0-9a-fA-F-]{6,40})(?:@([A-Za-z0-9_.-]+))?\]")
+    r"\[(?:([A-Za-z0-9_.-]+)[ \t]+)?s:([0-9a-fA-F-]{6,40})(?:@([A-Za-z0-9_.-]+))?\]"
+)
 
 
 def session_short(session_id: str) -> str:
@@ -181,6 +186,7 @@ def status_text(cfg: "Config", state: dict) -> str:
     one command queries all parallel instances). With a tag
     (``!vibe@<instance> status``) only that instance answers.
     """
+
     def ts(t):
         return time.strftime("%Y-%m-%d %H:%M:%SZ", time.gmtime(t)) if t else "never"
 
@@ -188,13 +194,21 @@ def status_text(cfg: "Config", state: dict) -> str:
     last_cmd = state.get("last_cmd") or {}
     sync = f"ok {ts(state.get('last_sync_ok'))}"
     if state.get("last_sync_err"):
-        sync += (f" | last error {ts(state['last_sync_err'])}: "
-                 f"{str(state.get('last_sync_err_text', ''))[:80]}")
-    default = " (default)" if cfg.instance_name and cfg.instance_name == cfg.default_instance else ""
-    return (f"[{cfg.instance_name or 'single'}] status: instance={cfg.instance_name or '-'}{default}, "
-            f"user={cfg.user_id}, device={cfg.device_id or '-'}, "
-            f"uptime={up // 3600}h{(up % 3600) // 60:02d}m, cmds={state.get('cmds', 0)}, "
-            f"last_cmd={ts(last_cmd.get('ts'))} {last_cmd.get('body', '')!r}, sync: {sync}")
+        sync += (
+            f" | last error {ts(state['last_sync_err'])}: "
+            f"{str(state.get('last_sync_err_text', ''))[:80]}"
+        )
+    default = (
+        " (default)"
+        if cfg.instance_name and cfg.instance_name == cfg.default_instance
+        else ""
+    )
+    return (
+        f"[{cfg.instance_name or 'single'}] status: instance={cfg.instance_name or '-'}{default}, "
+        f"user={cfg.user_id}, device={cfg.device_id or '-'}, "
+        f"uptime={up // 3600}h{(up % 3600) // 60:02d}m, cmds={state.get('cmds', 0)}, "
+        f"last_cmd={ts(last_cmd.get('ts'))} {last_cmd.get('body', '')!r}, sync: {sync}"
+    )
 
 
 def help_text(cfg: "Config") -> str:
@@ -202,22 +216,33 @@ def help_text(cfg: "Config") -> str:
     description. Answered by the default instance (untagged) or the tagged
     one — unlike `status`, help is static, so every instance answering
     would just duplicate the text."""
-    known = ", ".join("@" + i for i in cfg.known_instances) \
-        if cfg.known_instances else "(nur die eigene Instanz)"
-    return "\n".join([
-        "verfügbare Befehle:",
-        "  !vibe <prompt> — neue One-shot-Session, Antwort hier im Raum",
-        "  !vibe [s:xxxxxxxx] <prompt> — resumed die Session "
-        "(Token aus einer Bot-Antwort; auch als Reply auf eine Antwort)",
-        "  !vibe@<instanz> <prompt> — gezielt eine Instanz (bekannt: " + known + ")",
-        "  !vibe status — Status jeder Instanz (bei ungetaggt antwortet jede)",
-        "  !vibe relay session — alle Sessions mit aktivem Relay",
-        "  !vibe relay session deactivate <id|all> — Relay deaktivieren "
-        "(Kurz-ID aus einer Bot-Antwort passt)",
-        "  !trust — Verifizierungsstatus (nur Admin)",
-        "  !verify — SAS-Verifizierung anstoßen (Emojis in Element)",
-        "  !check — Signaturketten-Selbstprüfung (nur Admin)",
-    ])
+    known = (
+        ", ".join("@" + i for i in cfg.known_instances)
+        if cfg.known_instances
+        else "(nur die eigene Instanz)"
+    )
+    return "\n".join(
+        [
+            "verfügbare Befehle:",
+            "  !vibe <prompt> — neue One-shot-Session, Antwort hier im Raum",
+            (
+                "  !vibe [s:xxxxxxxx] <prompt> — resumed die Session "
+                "(Token aus einer Bot-Antwort; auch als Reply auf eine Antwort)"
+            ),  # CHANGED: parenthesized implicit concat (ISC004)
+            "  !vibe@<instanz> <prompt> — gezielt eine Instanz (bekannt: "
+            + known
+            + ")",
+            "  !vibe status — Status jeder Instanz (bei ungetaggt antwortet jede)",
+            "  !vibe relay session — alle Sessions mit aktivem Relay",
+            (
+                "  !vibe relay session deactivate <id|all> — Relay deaktivieren "
+                "(Kurz-ID aus einer Bot-Antwort passt)"
+            ),  # CHANGED: parenthesized implicit concat (ISC004)
+            "  !trust — Verifizierungsstatus (nur Admin)",
+            "  !verify — SAS-Verifizierung anstoßen (Emojis in Element)",
+            "  !check — Signaturketten-Selbstprüfung (nur Admin)",
+        ]
+    )
 
 
 def record_session(data_dir: Path, session_id: str) -> str:
@@ -238,7 +263,7 @@ def record_session(data_dir: Path, session_id: str) -> str:
     return short
 
 
-def lookup_session(data_dir: Path, short: str) -> Optional[str]:
+def lookup_session(data_dir: Path, short: str) -> str | None:
     """Resolve a short [s:...] id to the full session id, None if unknown."""
     try:
         f = data_dir / "sessions.json"
@@ -265,13 +290,13 @@ def is_allowed_sender(sender: str, allowed_senders: str, admin_user: str) -> boo
 # nicht mehr dekodieren (Kommandos gehen still verloren, siehe Ausfall
 # 2026-12-20/21). Pending-Tracking + sichtbare Warnung/Recovery-Meldung im
 # Raum machen das sichtbar.
-_UNDECRYPTED_PENDING: dict = {}   # event_id -> first seen (time.time())
-_UNDECRYPTED_LAST_WARN = 0.0      # last warning posted (time.time(), 0 = none)
-_UNDECRYPTED_WAS_STUCK = False    # warning posted; recovery not yet reported
+_UNDECRYPTED_PENDING: dict = {}  # event_id -> first seen (time.time())
+_UNDECRYPTED_LAST_WARN = 0.0  # last warning posted (time.time(), 0 = none)
+_UNDECRYPTED_WAS_STUCK = False  # warning posted; recovery not yet reported
 # CHANGED: Pending-Notes persistent machen, damit der Watchdog nach einem
 # Restart weiter warnt (Boot-Fenster-Luecke: Events, die waehrend eines
 # Ausfalls ankamen, werden vom Watchdog nach Restart nicht mehr gesehen).
-_UNDECRYPTED_PENDING_FILE: Optional[str] = None  # store/undecrypted-pending.json
+_UNDECRYPTED_PENDING_FILE: str | None = None  # store/undecrypted-pending.json
 
 
 def _load_undecrypted_pending() -> None:
@@ -297,6 +322,7 @@ def _save_undecrypted_pending() -> None:
     except OSError:
         log.debug('could not persist undecrypted pending notes')
 
+
 UNDECRYPTED_WARN_MAX_AGE = 6 * 3600  # pending entries dropped after 6h
 
 
@@ -313,14 +339,16 @@ def undecrypted_note(event_id: str, sender: str, cfg: "Config") -> None:
 def undecrypted_resolve(event_id: str) -> None:
     """Called once an event was actually decrypted (content readable)."""
     global _UNDECRYPTED_WAS_STUCK
-    if _UNDECRYPTED_PENDING.pop(event_id, None) is not None \
-            and _UNDECRYPTED_LAST_WARN > 0:
+    if (
+        _UNDECRYPTED_PENDING.pop(event_id, None) is not None
+        and _UNDECRYPTED_LAST_WARN > 0
+    ):
         # at least one formerly warned-about event decrypted again
         _UNDECRYPTED_WAS_STUCK = True
     _save_undecrypted_pending()
 
 
-def undecrypted_warning(cfg: "Config", now: float) -> Optional[str]:
+def undecrypted_warning(cfg: "Config", now: float) -> str | None:
     """Warning text when undecrypted events aged past the threshold, or a
     one-time recovery text once all of them decrypted again; None otherwise.
     Pure logic (no I/O) — unit-testable; also evicts stale entries."""
@@ -341,9 +369,11 @@ def undecrypted_warning(cfg: "Config", now: float) -> Optional[str]:
             _UNDECRYPTED_WAS_STUCK = False
             if not evicted:  # recovery only if entries resolved, not evicted
                 _UNDECRYPTED_LAST_WARN = 0.0
-                return (f"✅ Entschlüsselung funktioniert wieder (Instanz "
-                        f"{cfg.instance_name or '-'}) — Kommandos werden "
-                        "wieder verarbeitet.")
+                return (
+                    f"✅ Entschlüsselung funktioniert wieder (Instanz "
+                    f"{cfg.instance_name or '-'}) — Kommandos werden "
+                    "wieder verarbeitet."
+                )
         return None
     oldest = min(_UNDECRYPTED_PENDING.values())
     if now - oldest < warn_after:
@@ -352,11 +382,13 @@ def undecrypted_warning(cfg: "Config", now: float) -> Optional[str]:
         return None
     _UNDECRYPTED_LAST_WARN = now
     age_min = int((now - oldest) / 60)
-    return (f"⚠️ Ich kann seit {age_min} min keine Nachrichten in diesem "
-            f"Raum entschlüsseln ({len(_UNDECRYPTED_PENDING)} betroffen, "
-            f"Instanz {cfg.instance_name or '-'}). Kommandos gehen verloren — "
-            "bitte Keys reparieren (z. B. zweite Bot-Instanz starten, damit "
-            "der Raum-Key ins Key-Backup gelangt) und Nachricht erneut senden.")
+    return (
+        f"⚠️ Ich kann seit {age_min} min keine Nachrichten in diesem "
+        f"Raum entschlüsseln ({len(_UNDECRYPTED_PENDING)} betroffen, "
+        f"Instanz {cfg.instance_name or '-'}). Kommandos gehen verloren — "
+        "bitte Keys reparieren (z. B. zweite Bot-Instanz starten, damit "
+        "der Raum-Key ins Key-Backup gelangt) und Nachricht erneut senden."
+    )
 
 
 def _is_decrypted(event) -> bool:
@@ -422,7 +454,7 @@ def spawn_from_callback(coro) -> None:
 
 
 _PLATFORM_INITIALIZED = False
-MAIN_LOOP: Optional[asyncio.AbstractEventLoop] = None
+MAIN_LOOP: asyncio.AbstractEventLoop | None = None
 
 
 def init_sdk_platform() -> None:
@@ -434,11 +466,14 @@ def init_sdk_platform() -> None:
     sdk.uniffi_set_event_loop(MAIN_LOOP)
     sdk.init_platform(
         sdk.TracingConfiguration(
-            log_level=getattr(sdk.LogLevel, os.environ.get("MATRIX_SDK_LOG_LEVEL", "WARN")),
+            log_level=getattr(
+                sdk.LogLevel, os.environ.get("MATRIX_SDK_LOG_LEVEL", "WARN")
+            ),
             trace_log_packs=[],
             extra_targets=[],
             # SDK-Logs (to-device events, verification flow) ins Journal:
-            write_to_stdout_or_system=os.environ.get("MATRIX_SDK_LOG_TO_STDOUT", "1") == "1",
+            write_to_stdout_or_system=os.environ.get("MATRIX_SDK_LOG_TO_STDOUT", "1")
+            == "1",
             write_to_files=None,
             sentry_config=None,
         ),
@@ -466,15 +501,17 @@ def stable_device_id(data_dir: Path) -> str:
 
 
 def _session_to_json(session) -> str:
-    return json.dumps({
-        "access_token": session.access_token,
-        "refresh_token": session.refresh_token,
-        "user_id": session.user_id,
-        "device_id": session.device_id,
-        "homeserver_url": session.homeserver_url,
-        "oauth_data": session.oauth_data,
-        "sliding_sync_version": session.sliding_sync_version.name,
-    })
+    return json.dumps(
+        {
+            "access_token": session.access_token,
+            "refresh_token": session.refresh_token,
+            "user_id": session.user_id,
+            "device_id": session.device_id,
+            "homeserver_url": session.homeserver_url,
+            "oauth_data": session.oauth_data,
+            "sliding_sync_version": session.sliding_sync_version.name,
+        }
+    )
 
 
 def _session_from_json(data: dict) -> "sdk.Session":
@@ -520,7 +557,8 @@ def _token_valid(cfg: "Config", access_token: str) -> bool:
     try:
         req = urllib.request.Request(
             cfg.homeserver.rstrip("/") + "/_matrix/client/v3/account/whoami",
-            headers={"Authorization": "Bearer " + access_token})
+            headers={"Authorization": "Bearer " + access_token},
+        )
         with urllib.request.urlopen(req, timeout=2) as resp:
             ok = resp.status == 200
     except Exception:
@@ -571,13 +609,23 @@ async def build_client(cfg: Config, data_dir: Path):
             # 401 and nobody would notice (hook stderr is discarded by Vibe).
             if not cfg.password or _token_valid(cfg, session_data["access_token"]):
                 await client.restore_session(_session_from_json(session_data))
-                log.info("session restored from %s: user=%s device=%s",
-                         session_file, client.user_id(), client.device_id())
+                log.info(
+                    "session restored from %s: user=%s device=%s",
+                    session_file,
+                    client.user_id(),
+                    client.device_id(),
+                )
                 return client
-            log.warning("stored session token rejected by homeserver — logging in again")
+            log.warning(
+                "stored session token rejected by homeserver — logging in again"
+            )
         except Exception as exc:
-            log.warning("restore_session from %s failed (%s: %s) — logging in again",
-                        session_file, type(exc).__name__, exc)
+            log.warning(
+                "restore_session from %s failed (%s: %s) — logging in again",
+                session_file,
+                type(exc).__name__,
+                exc,
+            )
 
     device_id = cfg.device_id or stable_device_id(data_dir)
     if env("MATRIX_CLEAR_CACHES") == "1":
@@ -589,15 +637,17 @@ async def build_client(cfg: Config, data_dir: Path):
     if cfg.password:
         await client.login(cfg.user_id, cfg.password, "matrix-vibe-bot", device_id)
     elif cfg.token:
-        await client.restore_session(sdk.Session(
-            access_token=cfg.token,
-            refresh_token=None,
-            user_id=cfg.user_id,
-            device_id=device_id,
-            homeserver_url=cfg.homeserver,
-            oauth_data=None,
-            sliding_sync_version=sdk.SlidingSyncVersion.NATIVE,
-        ))
+        await client.restore_session(
+            sdk.Session(
+                access_token=cfg.token,
+                refresh_token=None,
+                user_id=cfg.user_id,
+                device_id=device_id,
+                homeserver_url=cfg.homeserver,
+                oauth_data=None,
+                sliding_sync_version=sdk.SlidingSyncVersion.NATIVE,
+            )
+        )
     else:
         sys.stderr.write("set MATRIX_PASSWORD or MATRIX_ACCESS_TOKEN\n")
         sys.exit(2)
@@ -638,13 +688,18 @@ async def ensure_recovery(client, data_dir: Path) -> None:
         if stored:
             try:
                 await enc.recover(stored)
-                log.info("recovery: SSSS secrets imported with the stored "
-                         "recovery key (server-side identity adopted)")
+                log.info(
+                    "recovery: SSSS secrets imported with the stored "
+                    "recovery key (server-side identity adopted)"
+                )
                 return
             except Exception as exc:
-                log.warning("recover with stored recovery key failed "
-                            "(%s: %s) — falling back to enable_recovery",
-                            type(exc).__name__, exc)
+                log.warning(
+                    "recover with stored recovery key failed "
+                    "(%s: %s) — falling back to enable_recovery",
+                    type(exc).__name__,
+                    exc,
+                )
     passphrase_file = data_dir / "recovery.passphrase"
     if passphrase_file.exists():
         passphrase = passphrase_file.read_text().strip()
@@ -660,14 +715,20 @@ async def ensure_recovery(client, data_dir: Path) -> None:
         except Exception as exc:
             # e.g. BackupExistsOnServer from an older store generation: reset
             # the server-side recovery/backup to our current cross-signing keys.
-            log.warning("enable_recovery failed (%s: %s) — resetting recovery key",
-                        type(exc).__name__, exc)
+            log.warning(
+                "enable_recovery failed (%s: %s) — resetting recovery key",
+                type(exc).__name__,
+                exc,
+            )
             key = await enc.reset_recovery_key()
             await enc.enable_backups()
         key_file = data_dir / "recovery.key"
         key_file.write_text(key + "\n")
         os.chmod(key_file, 0o600)
-        log.info("recovery/SSSS enabled (cross-signing complete); recovery key in %s", key_file)
+        log.info(
+            "recovery/SSSS enabled (cross-signing complete); recovery key in %s",
+            key_file,
+        )
     except Exception as exc:
         # Never crash the bot over recovery setup — verification requests from
         # other users may then be dropped by the SDK, but the bot stays up.
@@ -690,9 +751,11 @@ async def ensure_cross_signing(client, cfg: "Config") -> None:
     if ident is not None:
         return  # master key already present
     if not cfg.password:
-        log.warning("no cross-signing master key and no MATRIX_PASSWORD — "
-                    "cannot bootstrap cross-signing; verification requests "
-                    "from other users will be dropped")
+        log.warning(
+            "no cross-signing master key and no MATRIX_PASSWORD — "
+            "cannot bootstrap cross-signing; verification requests "
+            "from other users will be dropped"
+        )
         return
     try:
         handle = await enc.reset_identity()
@@ -706,8 +769,9 @@ async def ensure_cross_signing(client, cfg: "Config") -> None:
             if not uid.startswith("@"):
                 server = cfg.homeserver.split("://")[-1].split("/")[0]
                 uid = f"@{uid}:{server}"
-            auth = sdk.AuthData.PASSWORD(sdk.AuthDataPasswordDetails(
-                identifier=uid, password=cfg.password))
+            auth = sdk.AuthData.PASSWORD(
+                sdk.AuthDataPasswordDetails(identifier=uid, password=cfg.password)
+            )
             await handle.reset(auth)
         log.info("cross-signing identity bootstrapped (master/self/user keys uploaded)")
     except Exception as exc:
@@ -759,8 +823,12 @@ async def send_text(client, room_id: str, text: str, max_chunk: int) -> list:
                 log.error("send to %s failed: %s: %s", room_id, type(exc).__name__, exc)
                 return sent_event_ids
         q = sdk.RoomSendQueueUpdate
-        terminal_types = (q.SENT_EVENT, q.SEND_ERROR, q.CANCELLED_LOCAL_EVENT,
-                          q.REPLACED_LOCAL_EVENT)
+        terminal_types = (
+            q.SENT_EVENT,
+            q.SEND_ERROR,
+            q.CANCELLED_LOCAL_EVENT,
+            q.REPLACED_LOCAL_EVENT,
+        )
         loop = asyncio.get_event_loop()
         deadline = loop.time() + 90
         while loop.time() < deadline:
@@ -771,13 +839,21 @@ async def send_text(client, room_id: str, text: str, max_chunk: int) -> list:
                 if isinstance(u, q.SENT_EVENT):
                     sent_event_ids.append(u.event_id)
                 elif isinstance(u, q.SEND_ERROR):
-                    log.error("send to %s failed: %s (recoverable=%s)",
-                              room_id, u.error, u.is_recoverable)
+                    log.error(
+                        "send to %s failed: %s (recoverable=%s)",
+                        room_id,
+                        u.error,
+                        u.is_recoverable,
+                    )
             if new and len(done) >= len(new):
                 return sent_event_ids
             await asyncio.sleep(0.2)
-        log.warning("send to %s: queue did not drain within 90s (%d/%d terminal)",
-                    room_id, len(done), len(new))
+        log.warning(
+            "send to %s: queue did not drain within 90s (%d/%d terminal)",
+            room_id,
+            len(done),
+            len(new),
+        )
         return sent_event_ids
     finally:
         abort = getattr(queue_sub, "abort", None)
@@ -808,15 +884,20 @@ def _save_ack_pending(data_dir, entries):
     try:
         (data_dir / ACK_PENDING_FILE).write_text(json.dumps(entries))
     except Exception as exc:
-        log.warning("could not write %s: %s: %s", ACK_PENDING_FILE,
-                    type(exc).__name__, exc)
+        log.warning(
+            "could not write %s: %s: %s", ACK_PENDING_FILE, type(exc).__name__, exc
+        )
 
 
 def record_ack_pending(cfg, event_id: str, session_short: str) -> None:
-    entries = [e for e in _load_ack_pending(cfg.data_dir)
-               if isinstance(e, dict) and time.time() - e.get("ts", 0) < ACK_TTL]
-    entries.append({"event_id": event_id, "ts": time.time(),
-                    "session": session_short or ""})
+    entries = [
+        e
+        for e in _load_ack_pending(cfg.data_dir)
+        if isinstance(e, dict) and time.time() - e.get("ts", 0) < ACK_TTL
+    ]
+    entries.append(
+        {"event_id": event_id, "ts": time.time(), "session": session_short or ""}
+    )
     _save_ack_pending(cfg.data_dir, entries)
 
 
@@ -856,8 +937,12 @@ async def cleanup_stale_acks(cfg, client) -> None:
                 await room.redact(e.get("event_id"), "stale ack (no answer arrived)")
                 log.info("stale ack %s redacted", e.get("event_id"))
         except Exception as exc:
-            log.warning("could not redact stale ack %s: %s: %s",
-                        e.get("event_id"), type(exc).__name__, exc)
+            log.warning(
+                "could not redact stale ack %s: %s: %s",
+                e.get("event_id"),
+                type(exc).__name__,
+                exc,
+            )
 
 
 async def redact_ack_for_answer(cfg, client, session_short: str) -> None:
@@ -876,7 +961,7 @@ async def redact_ack_for_answer(cfg, client, session_short: str) -> None:
         log.warning("ack redaction failed: %s: %s", type(exc).__name__, exc)
 
 
-async def run_vibe(cfg: Config, prompt: str, resume_session: Optional[str] = None) -> str:
+async def run_vibe(cfg: Config, prompt: str, resume_session: str | None = None) -> str:
     args = [cfg.vibe_bin]
     if resume_session:
         args += ["--resume", resume_session]
@@ -898,11 +983,13 @@ async def run_vibe(cfg: Config, prompt: str, resume_session: Optional[str] = Non
             stderr=asyncio.subprocess.STDOUT,
         )
     except FileNotFoundError:
-        return (f"[vibe binary not found: {cfg.vibe_bin} — "
-                "set VIBE_BIN to the absolute path]")
+        return (
+            f"[vibe binary not found: {cfg.vibe_bin} — "
+            "set VIBE_BIN to the absolute path]"
+        )
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=cfg.vibe_timeout_s)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         proc.kill()
         return f"[vibe timed out after {cfg.vibe_timeout_s}s]"
     text = out.decode(errors="replace").strip()
@@ -917,8 +1004,12 @@ async def log_fingerprint(client) -> None:
         enc = client.encryption()
         ed25519 = await maybe_await(enc.ed25519_key())
         curve25519 = await maybe_await(enc.curve25519_key())
-        log.info("bot device_id=%s ed25519=%s curve25519=%s",
-                 client.device_id(), ed25519, curve25519)
+        log.info(
+            "bot device_id=%s ed25519=%s curve25519=%s",
+            client.device_id(),
+            ed25519,
+            curve25519,
+        )
     except Exception:
         log.info("bot device_id=%s", client.device_id())
 
@@ -947,14 +1038,16 @@ def _query_signature_chain(cfg: "Config") -> dict:
         cfg.homeserver.rstrip("/") + "/_matrix/client/v3/keys/query",
         method="POST",
         data=json.dumps({"device_keys": {cfg.user_id: []}}).encode(),
-        headers={"Authorization": "Bearer " + token,
-                 "Content-Type": "application/json"})
+        headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json",
+        },
+    )
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
 
 
-def _evaluate_signature_chain(keys_query: dict, user_id: str,
-                              own_device: str) -> dict:
+def _evaluate_signature_chain(keys_query: dict, user_id: str, own_device: str) -> dict:
     """Pure evaluation of a keys/query result: is each device of the account
     signed by the account's current self-signing key?
 
@@ -965,33 +1058,37 @@ def _evaluate_signature_chain(keys_query: dict, user_id: str,
     """
     ssk_id = None
     ssk = (keys_query.get("self_signing_keys") or {}).get(user_id) or {}
-    for key_id in (ssk.get("keys") or {}):
+    for key_id in ssk.get("keys") or {}:
         if key_id.startswith("ed25519:"):
             ssk_id = key_id
             break
     unsigned = []
     signed = []
     own_signed = None
-    for device_id, keys in sorted((keys_query.get("device_keys") or {})
-                                  .get(user_id, {}).items()):
+    for device_id, keys in sorted(
+        (keys_query.get("device_keys") or {}).get(user_id, {}).items()
+    ):
         sigs = (keys.get("signatures") or {}).get(user_id, {}) or {}
         signed_key = ssk_id is not None and ssk_id in sigs
         if device_id == own_device:
             own_signed = signed_key
         (signed if signed_key else unsigned).append(device_id)
-    return {"ssk": ssk_id, "own_signed": own_signed, "unsigned": unsigned,
-            "signed": signed}
+    return {
+        "ssk": ssk_id,
+        "own_signed": own_signed,
+        "unsigned": unsigned,
+        "signed": signed,
+    }
 
 
-def heal_missing_device_keys_decision(store_exists: bool,
-                                      own_device_in_keys_query: bool,
-                                      recovery_key_exists: bool) -> bool:
+def heal_missing_device_keys_decision(
+    store_exists: bool, own_device_in_keys_query: bool, recovery_key_exists: bool
+) -> bool:
     """Pure decision: reset the local crypto store so the SDK re-uploads
     device keys? Only when a store exists (a fresh store uploads on its
     own), the server has no device keys for the own device, and a recovery
     key is available to re-adopt the cross-signing identity afterwards."""
-    return (store_exists and not own_device_in_keys_query
-            and recovery_key_exists)
+    return store_exists and not own_device_in_keys_query and recovery_key_exists
 
 
 def own_device_keys_present(cfg: "Config") -> bool:
@@ -1001,10 +1098,10 @@ def own_device_keys_present(cfg: "Config") -> bool:
     a crypto-store reset."""
     try:
         chain = _evaluate_signature_chain(
-            _query_signature_chain(cfg), cfg.user_id, cfg.device_id or "")
+            _query_signature_chain(cfg), cfg.user_id, cfg.device_id or ""
+        )
     except Exception as exc:
-        log.warning("device-keys check failed: %s: %s",
-                    type(exc).__name__, exc)
+        log.warning("device-keys check failed: %s: %s", type(exc).__name__, exc)
         return True
     return chain["own_signed"] is not None
 
@@ -1027,8 +1124,8 @@ def heal_missing_device_keys(cfg: "Config") -> bool:
     if own_device_keys_present(cfg):
         return False
     if not heal_missing_device_keys_decision(
-            store.exists(), False,
-            (cfg.data_dir / "recovery.key").exists()):
+        store.exists(), False, (cfg.data_dir / "recovery.key").exists()
+    ):
         return False
     removed = []
     for pattern in ("matrix-sdk-crypto.sqlite3*", "matrix-sdk-state.sqlite3*"):
@@ -1042,29 +1139,39 @@ def heal_missing_device_keys(cfg: "Config") -> bool:
                 shutil.rmtree(f) if f.is_dir() else f.unlink()
             except Exception:
                 pass
-    log.critical("server has no device keys for own device %s — reset "
-                 "crypto store (%s) and exiting for restart; session.json "
-                 "and recovery.key are kept", cfg.device_id,
-                 ", ".join(removed) or "nothing")
+    log.critical(
+        "server has no device keys for own device %s — reset "
+        "crypto store (%s) and exiting for restart; session.json "
+        "and recovery.key are kept",
+        cfg.device_id,
+        ", ".join(removed) or "nothing",
+    )
     return True
 
 
-def check_command_report(cfg: "Config", recovery: str, backup: str,
-                         identity: str, chain: dict) -> str:
+def check_command_report(
+    cfg: "Config", recovery: str, backup: str, identity: str, chain: dict
+) -> str:
     """Human-readable `!check` report (pure, testable)."""
     own_device = cfg.data_dir and (cfg.data_dir / "device_id").read_text().strip()
-    lines = [f"check: own device {own_device or '?'}",]
+    lines = [
+        f"check: own device {own_device or '?'}",
+    ]
     lines.append(f"  cross-signing identity: {identity}")
     lines.append(f"  recovery/SSSS: {recovery}")
     lines.append(f"  key backup: {backup}")
-    lines.append(f"  signature chain: self-signing key {'present' if chain['ssk'] else 'MISSING'}")
+    lines.append(
+        f"  signature chain: self-signing key {'present' if chain['ssk'] else 'MISSING'}"
+    )
     if chain["own_signed"] is None:
         lines.append("  own device: NOT in keys/query (no uploaded keys!)")
     elif chain["own_signed"]:
         lines.append("  own device: signed by self-signing key — verified")
     else:
-        lines.append("  own device: NOT signed by self-signing key — "
-                     "shows as unverified in Element")
+        lines.append(
+            "  own device: NOT signed by self-signing key — "
+            "shows as unverified in Element"
+        )
     for device_id in chain["unsigned"]:
         marker = " (this instance)" if device_id == own_device else ""
         lines.append(f"  unsigned device: {device_id}{marker}")
@@ -1081,9 +1188,13 @@ async def _remove_stale_room_key_backup(cfg: "Config") -> bool:
 
     def call(method: str, path: str):
         req = urllib.request.Request(
-            base + path, method=method,
-            headers={"Authorization": "Bearer " + token,
-                     "Content-Type": "application/json"})
+            base + path,
+            method=method,
+            headers={
+                "Authorization": "Bearer " + token,
+                "Content-Type": "application/json",
+            },
+        )
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.load(r)
 
@@ -1116,12 +1227,15 @@ async def _heal_recovery(cfg: "Config", enc, actions: list) -> None:
     if stored:
         try:
             await enc.recover(stored)
-            actions.append("recovery: SSSS secrets imported with the stored "
-                           "recovery key")
+            actions.append(
+                "recovery: SSSS secrets imported with the stored recovery key"
+            )
             return
         except Exception as exc:
-            actions.append(f"recovery: stored recovery key rejected "
-                           f"({type(exc).__name__}) — rotating recovery key")
+            actions.append(
+                f"recovery: stored recovery key rejected "
+                f"({type(exc).__name__}) — rotating recovery key"
+            )
     new_key = await enc.reset_recovery_key()
     # Persist the new key FIRST — losing it would make the SSSS unreadable.
     rk_file.write_text(new_key + "\n")
@@ -1130,9 +1244,12 @@ async def _heal_recovery(cfg: "Config", enc, actions: list) -> None:
     try:
         await enc.enable_backups()
     except Exception as exc:
-        log.warning("enable_backups failed (%s: %s) — removing stale "
-                    "server-side room-key backup and retrying",
-                    type(exc).__name__, exc)
+        log.warning(
+            "enable_backups failed (%s: %s) — removing stale "
+            "server-side room-key backup and retrying",
+            type(exc).__name__,
+            exc,
+        )
         removed = await _remove_stale_room_key_backup(cfg)
         if not removed:
             raise
@@ -1159,8 +1276,7 @@ async def check_command(cfg: "Config", client) -> str:
     identity = "unknown"
     try:
         ident = await enc.user_identity(cfg.user_id, True)
-        identity = ("present" if ident is not None
-                    else "MISSING (no master key)")
+        identity = "present" if ident is not None else "MISSING (no master key)"
     except Exception as exc:
         identity = f"unavailable ({type(exc).__name__})"
     recovery = "unknown"
@@ -1177,10 +1293,15 @@ async def check_command(cfg: "Config", client) -> str:
     try:
         chain = _evaluate_signature_chain(
             await asyncio.to_thread(_query_signature_chain, cfg),
-            cfg.user_id, own_device)
+            cfg.user_id,
+            own_device,
+        )
     except Exception as exc:
-        chain = {"ssk": None, "own_signed": None,
-                 "unsigned": [f"<keys/query failed: {type(exc).__name__}>"]}
+        chain = {
+            "ssk": None,
+            "own_signed": None,
+            "unsigned": [f"<keys/query failed: {type(exc).__name__}>"],
+        }
     report = check_command_report(cfg, recovery, backup, identity, chain)
     # 3. Remediation.
     actions = []
@@ -1189,8 +1310,9 @@ async def check_command(cfg: "Config", client) -> str:
             await ensure_cross_signing(client, cfg)
             actions.append("cross-signing identity bootstrapped")
         except Exception as exc:
-            actions.append(f"cross-signing bootstrap FAILED: "
-                           f"{type(exc).__name__}: {exc}")
+            actions.append(
+                f"cross-signing bootstrap FAILED: {type(exc).__name__}: {exc}"
+            )
     if recovery in ("UNKNOWN", "INCOMPLETE"):
         try:
             await ensure_recovery(client, cfg.data_dir)
@@ -1211,13 +1333,15 @@ async def check_command(cfg: "Config", client) -> str:
         try:
             healed = await asyncio.to_thread(heal_missing_device_keys, cfg)
         except Exception as exc:
-            actions.append(f"device-keys heal FAILED: "
-                           f"{type(exc).__name__}: {exc}")
+            actions.append(f"device-keys heal FAILED: {type(exc).__name__}: {exc}")
         if healed:
             try:
-                await send_text(client, cfg.room_id, report + "\n"
-                                "  self-healing: crypto store reset — "
-                                "restarting", cfg.max_chunk)
+                await send_text(
+                    client,
+                    cfg.room_id,
+                    report + "\n  self-healing: crypto store reset — restarting",
+                    cfg.max_chunk,
+                )
             except Exception:
                 pass
             os._exit(76)
@@ -1229,9 +1353,11 @@ async def check_command(cfg: "Config", client) -> str:
         #      the new SSK signs our own device).
         signed_siblings = [d for d in chain["signed"] if d != own_device]
         if signed_siblings:
-            actions.append("own device unsigned — requesting self-"
-                           "verification from signed sibling device(s) "
-                           + ", ".join(signed_siblings))
+            actions.append(
+                "own device unsigned — requesting self-"
+                "verification from signed sibling device(s) "
+                + ", ".join(signed_siblings)
+            )
             try:
                 controller = await client.get_session_verification_controller()
                 await controller.request_user_verification(cfg.user_id)
@@ -1246,51 +1372,64 @@ async def check_command(cfg: "Config", client) -> str:
                     except Exception:
                         continue
                 signed_now = await _wait_until_signed(cfg, own_device, 60)
-                actions.append(f"own device {own_device}: "
-                               + ("signed by the self-signing key"
-                                  if signed_now
-                                  else "still unsigned after 60s — check "
-                                       "the sibling instance's logs"))
+                actions.append(
+                    f"own device {own_device}: "
+                    + (
+                        "signed by the self-signing key"
+                        if signed_now
+                        else "still unsigned after 60s — check "
+                        "the sibling instance's logs"
+                    )
+                )
             except Exception as exc:
-                actions.append(f"self-verification FAILED: "
-                               f"{type(exc).__name__}: {exc}")
+                actions.append(f"self-verification FAILED: {type(exc).__name__}: {exc}")
         else:
-            actions.append("own device unsigned and no signed sibling "
-                           "device — resetting the cross-signing identity "
-                           "from this store (fresh keys; the new SSK signs "
-                           "our own device)")
+            actions.append(
+                "own device unsigned and no signed sibling "
+                "device — resetting the cross-signing identity "
+                "from this store (fresh keys; the new SSK signs "
+                "our own device)"
+            )
             try:
                 await enc.reset_identity()
                 signed_now = await _wait_until_signed(cfg, own_device, 60)
-                actions.append(f"identity reset: own device {own_device}: "
-                               + ("signed by the new self-signing key"
-                                  if signed_now
-                                  else "still unsigned after 60s — manual "
-                                       "check needed"))
+                actions.append(
+                    f"identity reset: own device {own_device}: "
+                    + (
+                        "signed by the new self-signing key"
+                        if signed_now
+                        else "still unsigned after 60s — manual check needed"
+                    )
+                )
             except Exception as exc:
-                actions.append(f"reset_identity FAILED: "
-                               f"{type(exc).__name__}: {exc}")
+                actions.append(f"reset_identity FAILED: {type(exc).__name__}: {exc}")
     elif chain["unsigned"]:
         # Own device is signed — we may hold the private SSK and can sign
         # the remaining unsigned devices of the account via self-verification.
-        remaining = [d for d in chain["unsigned"]
-                     if d != own_device and not d.startswith("<")]
+        remaining = [
+            d for d in chain["unsigned"] if d != own_device and not d.startswith("<")
+        ]
         if remaining:
-            actions.append("own device signed — signing remaining unsigned "
-                           "device(s) " + ", ".join(remaining))
+            actions.append(
+                "own device signed — signing remaining unsigned "
+                "device(s) " + ", ".join(remaining)
+            )
             try:
                 controller = await client.get_session_verification_controller()
                 await controller.request_user_verification(cfg.user_id)
                 for dev in remaining:
                     ok = await _wait_until_signed(cfg, dev, 60)
-                    actions.append(f"device {dev}: "
-                                   + ("now signed by the self-signing key"
-                                      if ok else
-                                      "still unsigned after 60s — rerun "
-                                      "!check on that instance"))
+                    actions.append(
+                        f"device {dev}: "
+                        + (
+                            "now signed by the self-signing key"
+                            if ok
+                            else "still unsigned after 60s — rerun "
+                            "!check on that instance"
+                        )
+                    )
             except Exception as exc:
-                actions.append(f"self-verification FAILED: "
-                               f"{type(exc).__name__}: {exc}")
+                actions.append(f"self-verification FAILED: {type(exc).__name__}: {exc}")
     if actions:
         report += "\nactions:\n  - " + "\n  - ".join(actions)
     else:
@@ -1299,8 +1438,9 @@ async def check_command(cfg: "Config", client) -> str:
     return report
 
 
-async def _wait_until_signed(cfg: "Config", device_id: str,
-                             timeout_s: int = 60) -> bool:
+async def _wait_until_signed(
+    cfg: "Config", device_id: str, timeout_s: int = 60
+) -> bool:
     """Poll keys/query until the given device is signed by the self-signing
     key (used after a self-verification between the bot devices)."""
     deadline = time.time() + timeout_s
@@ -1308,7 +1448,9 @@ async def _wait_until_signed(cfg: "Config", device_id: str,
         try:
             chain = _evaluate_signature_chain(
                 await asyncio.to_thread(_query_signature_chain, cfg),
-                cfg.user_id, device_id)
+                cfg.user_id,
+                device_id,
+            )
             if device_id not in chain["unsigned"]:
                 return True
         except Exception:
@@ -1324,10 +1466,10 @@ class VerificationDelegate:
     the SAS emojis/decimals. The human compares the emoji in their own client
     with what we log here — that comparison is the MITM protection."""
 
-    def __init__(self, controller, data_dir: Optional[Path] = None):
+    def __init__(self, controller, data_dir: Path | None = None):
         self.controller = controller
         self.data_dir = data_dir
-        self._active_flow: Optional[str] = None
+        self._active_flow: str | None = None
 
     def _spawn(self, coro):
         spawn_from_callback(coro)
@@ -1348,13 +1490,22 @@ class VerificationDelegate:
         if self._active_flow is not None:
             # Only one SAS flow at a time — parallel requests from several of
             # the user's devices would replace each other and end in cancels.
-            log.info("verification request from %s device=%s flow=%s — ignored, "
-                     "flow %s already active", sender, details.device_id,
-                     details.flow_id, self._active_flow)
+            log.info(
+                "verification request from %s device=%s flow=%s — ignored, "
+                "flow %s already active",
+                sender,
+                details.device_id,
+                details.flow_id,
+                self._active_flow,
+            )
             return
         self._active_flow = details.flow_id
-        log.info("verification request from %s device=%s flow=%s — accepting",
-                 sender, details.device_id, details.flow_id)
+        log.info(
+            "verification request from %s device=%s flow=%s — accepting",
+            sender,
+            details.device_id,
+            details.flow_id,
+        )
         self._spawn(self._accept(sender, details.flow_id))
 
     async def _accept(self, sender: str, flow_id: str) -> None:
@@ -1362,8 +1513,9 @@ class VerificationDelegate:
             await self.controller.acknowledge_verification_request(sender, flow_id)
             await self.controller.accept_verification_request()
         except Exception as exc:
-            log.error("accepting verification request failed: %s: %s",
-                      type(exc).__name__, exc)
+            log.error(
+                "accepting verification request failed: %s: %s", type(exc).__name__, exc
+            )
 
     def did_accept_verification_request(self) -> None:
         self._guard(log.info, "verification request accepted by both sides")
@@ -1508,18 +1660,28 @@ async def reply_parent(timeline, reply_to_event_id, fallback_fetch=None):
                 return getattr(parent, "sender", None), body
             log.info("reply parent %s in timeline but no text body", reply_to_event_id)
     except Exception as exc:
-        log.info("reply parent %s not in timeline: %s: %s",
-                 reply_to_event_id, type(exc).__name__, exc)
+        log.info(
+            "reply parent %s not in timeline: %s: %s",
+            reply_to_event_id,
+            type(exc).__name__,
+            exc,
+        )
     if fallback_fetch is not None:
         try:
             ev = await fallback_fetch(reply_to_event_id)
             parsed = _text_from_timeline_event(ev)
             if parsed:
                 return parsed[0], parsed[1]
-            log.info("reply parent %s fetched but not a text message", reply_to_event_id)
+            log.info(
+                "reply parent %s fetched but not a text message", reply_to_event_id
+            )
         except Exception as exc:
-            log.warning("reply parent %s fallback fetch failed: %s: %s",
-                        reply_to_event_id, type(exc).__name__, exc)
+            log.warning(
+                "reply parent %s fallback fetch failed: %s: %s",
+                reply_to_event_id,
+                type(exc).__name__,
+                exc,
+            )
     return None
 
 
@@ -1536,8 +1698,12 @@ async def session_ref_from_reply(timeline, reply_to_event_id, fallback_fetch=Non
         if parent is not None:
             body = _message_body(parent)
     except Exception as exc:
-        log.warning("could not inspect reply target %s: %s: %s",
-                    reply_to_event_id, type(exc).__name__, exc)
+        log.warning(
+            "could not inspect reply target %s: %s: %s",
+            reply_to_event_id,
+            type(exc).__name__,
+            exc,
+        )
     # CHANGED: Fallback ueber Room.load_or_fetch_event, falls der SDK-
     # Timeline-Cache korrumpiert ist (Eltern-Event nie in die Timeline
     # uebernommen) — sonst wuerde ein Reply auf eine Bot-Antwort statt
@@ -1549,8 +1715,12 @@ async def session_ref_from_reply(timeline, reply_to_event_id, fallback_fetch=Non
             if parsed:
                 body = parsed[1]
         except Exception as exc:
-            log.warning("reply-target fallback fetch failed for %s: %s: %s",
-                        reply_to_event_id, type(exc).__name__, exc)
+            log.warning(
+                "reply-target fallback fetch failed for %s: %s: %s",
+                reply_to_event_id,
+                type(exc).__name__,
+                exc,
+            )
     if not body:
         return None
     m = SESSION_REF_RE.search(body)
@@ -1580,32 +1750,56 @@ class RoomTimelineListener:
     def _on_update(self, diff) -> None:
         for d in diff:
             variant = next(
-                (v for v in ("APPEND", "PUSH_BACK", "INSERT", "SET", "RESET",
-                             "CLEAR", "POP_FRONT", "POP_BACK", "REMOVE", "TRUNCATE")
-                 if getattr(d, f"is_{v}", lambda: False)()),
+                (
+                    v
+                    for v in (
+                        "APPEND",
+                        "PUSH_BACK",
+                        "INSERT",
+                        "SET",
+                        "RESET",
+                        "CLEAR",
+                        "POP_FRONT",
+                        "POP_BACK",
+                        "REMOVE",
+                        "TRUNCATE",
+                    )
+                    if getattr(d, f"is_{v}", lambda: False)()
+                ),
                 "?",
             )
             values = getattr(d, "values", None)
-            log.info("timeline diff %s items=%d room=%s", variant,
-                     len(values) if values else 0, self.room_id)
+            log.info(
+                "timeline diff %s items=%d room=%s",
+                variant,
+                len(values) if values else 0,
+                self.room_id,
+            )
             if not values or (variant == "RESET" and self.skip_reset):
                 continue
             for item in values:
                 event = item.as_event()
                 if event is None:
                     continue
-                log.info("  event sender=%s own=%s room=%s",
-                         event.sender, event.is_own, self.room_id)
+                log.info(
+                    "  event sender=%s own=%s room=%s",
+                    event.sender,
+                    event.is_own,
+                    self.room_id,
+                )
                 extracted = extract_text_event(event)
                 if extracted is None:
                     continue
                 sender, body, eid = extracted
                 reply_to = extract_reply_to(event)
-                spawn_from_callback(self.handler(self.room_id, sender, body, eid, reply_to))
+                spawn_from_callback(
+                    self.handler(self.room_id, sender, body, eid, reply_to)
+                )
 
 
-def cleanup_keep_rule(devices: list, own_device_id: str, now_ms: int,
-                      fresh_ms: int, bot_fresh_ms: int) -> list:
+def cleanup_keep_rule(
+    devices: list, own_device_id: str, now_ms: int, fresh_ms: int, bot_fresh_ms: int
+) -> list:
     """Return the device ids to DELETE from the bot account.
 
     Keep: the own device (store/device_id) always, and devices named
@@ -1620,8 +1814,10 @@ def cleanup_keep_rule(devices: list, own_device_id: str, now_ms: int,
     for d in devices:
         if d.get("device_id") == own_device_id:
             continue
-        if d.get("display_name") == "matrix-vibe-bot" \
-                and (d.get("last_seen_ts") or 0) >= now_ms - bot_fresh_ms:
+        if (
+            d.get("display_name") == "matrix-vibe-bot"
+            and (d.get("last_seen_ts") or 0) >= now_ms - bot_fresh_ms
+        ):
             continue
         out.append(d["device_id"])
     return out
@@ -1636,8 +1832,9 @@ def _cleanup_devices(cfg: "Config", dry_run: bool = False) -> int:
     """
     device_file = cfg.data_dir / "device_id"
     if not device_file.exists() or not device_file.read_text().strip():
-        log.error("cleanup: %s missing — aborting (own device not identifiable)",
-                  device_file)
+        log.error(
+            "cleanup: %s missing — aborting (own device not identifiable)", device_file
+        )
         return -1
     own = device_file.read_text().strip()
     if not cfg.password:
@@ -1655,17 +1852,25 @@ def _cleanup_devices(cfg: "Config", dry_run: bool = False) -> int:
 
     def call(path, body=None):
         req = urllib.request.Request(
-            hs + path, method="POST" if body is not None else "GET",
+            hs + path,
+            method="POST" if body is not None else "GET",
             data=json.dumps(body).encode() if body is not None else None,
-            headers={"Authorization": "Bearer " + token,
-                       "Content-Type": "application/json"})
+            headers={
+                "Authorization": "Bearer " + token,
+                "Content-Type": "application/json",
+            },
+        )
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.load(r)
 
     devices = call("/_matrix/client/v3/devices")["devices"]
     to_delete = cleanup_keep_rule(devices, own, now_ms, fresh_ms, bot_fresh_ms)
-    log.info("cleanup: %d device(s) on account, %d to delete (own %s kept)",
-             len(devices), len(to_delete), own)
+    log.info(
+        "cleanup: %d device(s) on account, %d to delete (own %s kept)",
+        len(devices),
+        len(to_delete),
+        own,
+    )
     if dry_run:
         for d in to_delete:
             log.info("cleanup DRY_RUN would delete %s", d)
@@ -1685,15 +1890,21 @@ def _cleanup_devices(cfg: "Config", dry_run: bool = False) -> int:
         body = json.loads(exc.read().decode())
         session = body.get("session")
         if not session:
-            log.error("cleanup: no UIA session in 401 body (flows=%s)",
-                      [f.get("stages") for f in body.get("flows", [])])
+            log.error(
+                "cleanup: no UIA session in 401 body (flows=%s)",
+                [f.get("stages") for f in body.get("flows", [])],
+            )
             return -1
-    auth = {"type": "m.login.password",
-            "identifier": {"type": "m.id.user", "user": cfg.user_id},
-            "password": cfg.password, "session": session}
+    auth = {
+        "type": "m.login.password",
+        "identifier": {"type": "m.id.user", "user": cfg.user_id},
+        "password": cfg.password,
+        "session": session,
+    }
     try:
-        resp = call("/_matrix/client/v3/delete_devices",
-                    {"auth": auth, "devices": to_delete})
+        resp = call(
+            "/_matrix/client/v3/delete_devices", {"auth": auth, "devices": to_delete}
+        )
     except urllib.error.HTTPError as exc:
         # falsches Passwort / unerwartete UIA-Stufe -> klar loggen statt Loop
         log.error("cleanup: delete_devices failed after UIA: HTTP %d", exc.code)
@@ -1707,8 +1918,9 @@ async def cleanup_devices(cfg: "Config", dry_run: bool = False) -> int:
     return await asyncio.to_thread(_cleanup_devices, cfg, dry_run)
 
 
-async def raw_sync_watchdog(cfg, timeline, handler, state: dict,
-                            fallback_fetch=None, client=None) -> None:
+async def raw_sync_watchdog(
+    cfg, timeline, handler, state: dict, fallback_fetch=None, client=None
+) -> None:
     """Detect new events in the target room via a raw client-server long poll
     and dispatch them (decrypted via the SDK timeline).
 
@@ -1728,8 +1940,7 @@ async def raw_sync_watchdog(cfg, timeline, handler, state: dict,
         url = f"{base}?timeout={timeout_ms}&filter={urllib.parse.quote(flt)}"
         if since:
             url += f"&since={urllib.parse.quote(since)}"
-        req = urllib.request.Request(
-            url, headers={"Authorization": f"Bearer {token}"})
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=timeout_ms / 1000 + 20) as r:
             return json.load(r)
 
@@ -1746,8 +1957,9 @@ async def raw_sync_watchdog(cfg, timeline, handler, state: dict,
         except Exception as exc:
             state["last_sync_err"] = time.time()
             state["last_sync_err_text"] = f"{type(exc).__name__}: {exc}"
-            log.warning("raw sync poll failed: %s: %s — retrying in 5s",
-                        type(exc).__name__, exc)
+            log.warning(
+                "raw sync poll failed: %s: %s — retrying in 5s", type(exc).__name__, exc
+            )
             await asyncio.sleep(5)
             continue
         state["last_sync_ok"] = time.time()
@@ -1763,8 +1975,9 @@ async def raw_sync_watchdog(cfg, timeline, handler, state: dict,
                 if n:
                     log.info("in-sync cleanup deleted %d device(s)", n)
             except Exception as exc:
-                log.warning("in-sync cleanup failed (ignored): %s: %s",
-                            type(exc).__name__, exc)
+                log.warning(
+                    "in-sync cleanup failed (ignored): %s: %s", type(exc).__name__, exc
+                )
             # CHANGED: sichtbare Warnung, wenn Events erlaubter Sender dauerhaft
             # unentschluesselbar bleiben (z. B. Raum-Key nie angekommen); sendet
             # auch eine Recovery-Meldung, sobald die Entschlüsselung wieder klappt
@@ -1772,23 +1985,30 @@ async def raw_sync_watchdog(cfg, timeline, handler, state: dict,
                 warn = undecrypted_warning(cfg, time.time())
                 if warn and client is not None:
                     await send_text(client, cfg.room_id, warn, 4000)
-                    log.warning("posted undecrypted-events notice to %s: %s",
-                                cfg.room_id, warn[:60])
+                    log.warning(
+                        "posted undecrypted-events notice to %s: %s",
+                        cfg.room_id,
+                        warn[:60],
+                    )
             except Exception as exc:
-                log.warning("undecrypted warning failed (ignored): %s: %s",
-                            type(exc).__name__, exc)
-        room = (resp.get("rooms", {}).get("join", {})
-                .get(cfg.room_id) or {})
-        log.info("raw sync poll ok (since=%s, room events=%d)", since,
-                 len(room.get("timeline", {}).get("events", [])))
+                log.warning(
+                    "undecrypted warning failed (ignored): %s: %s",
+                    type(exc).__name__,
+                    exc,
+                )
+        room = resp.get("rooms", {}).get("join", {}).get(cfg.room_id) or {}
+        log.info(
+            "raw sync poll ok (since=%s, room events=%d)",
+            since,
+            len(room.get("timeline", {}).get("events", [])),
+        )
         for ev in room.get("timeline", {}).get("events", []):
             eid = ev.get("event_id")
             sender = ev.get("sender")
             if not eid or eid in seen:
                 continue
             seen.add(eid)
-            log.info("watchdog event %s from %s (%s)", eid, sender,
-                     ev.get("type"))
+            log.info("watchdog event %s from %s (%s)", eid, sender, ev.get("type"))
             if sender == cfg.user_id:
                 continue
             # CHANGED: verschluesselte Events erlaubter Sender merken —
@@ -1810,13 +2030,21 @@ async def raw_sync_watchdog(cfg, timeline, handler, state: dict,
                 raw_reply_to = irt
             elif rel.get("rel_type") == "m.thread" and rel.get("event_id"):
                 raw_reply_to = rel.get("event_id")
-            asyncio.create_task(_dispatch_event(cfg, timeline, handler, eid,
-                                                fallback_fetch=fallback_fetch,
-                                                raw_reply_to=raw_reply_to))
+            asyncio.create_task(
+                _dispatch_event(
+                    cfg,
+                    timeline,
+                    handler,
+                    eid,
+                    fallback_fetch=fallback_fetch,
+                    raw_reply_to=raw_reply_to,
+                )
+            )
 
 
-async def _dispatch_event(cfg, timeline, handler, event_id: str,
-                          fallback_fetch=None, raw_reply_to=None) -> None:
+async def _dispatch_event(
+    cfg, timeline, handler, event_id: str, fallback_fetch=None, raw_reply_to=None
+) -> None:
     # get_event_timeline_item_by_event_id returns an EventTimelineItem directly
     # (not a TimelineItem wrapper), so there is no as_event() here.
     try:
@@ -1833,8 +2061,11 @@ async def _dispatch_event(cfg, timeline, handler, event_id: str,
             except Exception as exc:
                 if "Item with given event ID not found" not in str(exc) or attempt == 9:
                     raise
-                log.info("timeline item %s not applied yet (attempt %d/10), retrying",
-                         event_id, attempt + 1)
+                log.info(
+                    "timeline item %s not applied yet (attempt %d/10), retrying",
+                    event_id,
+                    attempt + 1,
+                )
                 await asyncio.sleep(1.5)
         extracted = extract_text_event(event)
         if extracted is None:
@@ -1849,8 +2080,13 @@ async def _dispatch_event(cfg, timeline, handler, event_id: str,
         # (z. B. Thread-Antworten), faellt die rohe Relation aus dem
         # Sync-Event zurueck.
         reply_to = extract_reply_to(event) or raw_reply_to
-        log.info("new event %s from %s (reply_to=%s): %s", event_id, sender,
-                 reply_to, body[:80])
+        log.info(
+            "new event %s from %s (reply_to=%s): %s",
+            event_id,
+            sender,
+            reply_to,
+            body[:80],
+        )
         await handler(cfg.room_id, sender, body, event_id, reply_to)
     except Exception as exc:
         # CHANGED: Fallback fuer korrupten SDK-Event-Cache (matrix-sdk
@@ -1872,9 +2108,12 @@ async def _dispatch_event(cfg, timeline, handler, event_id: str,
                     log.exception("fallback fetch for %s failed", event_id)
             if parsed:
                 sender, body, reply_to = parsed
-                log.warning("event %s never reached the timeline (event cache "
-                            "corrupt?) — recovered via load_or_fetch_event, "
-                            "processing", event_id)
+                log.warning(
+                    "event %s never reached the timeline (event cache "
+                    "corrupt?) — recovered via load_or_fetch_event, "
+                    "processing",
+                    event_id,
+                )
                 try:
                     await handler(cfg.room_id, sender, body, event_id, reply_to)
                 except Exception:
@@ -1891,16 +2130,20 @@ async def _dispatch_event(cfg, timeline, handler, event_id: str,
                     content_type = type(ev.content).__name__ if ev is not None else None
                 except Exception:
                     pass
-                log.warning("event %s unrecoverable (fetch=%s, content=%s) — "
-                            "message lost, user must re-send", event_id,
-                            type(ev).__name__ if ev is not None else None,
-                            content_type)
+                log.warning(
+                    "event %s unrecoverable (fetch=%s, content=%s) — "
+                    "message lost, user must re-send",
+                    event_id,
+                    type(ev).__name__ if ev is not None else None,
+                    content_type,
+                )
                 # CHANGED: unentschluesselbares Event (Room-Key fehlt) ->
                 # Pending registrieren, damit der Watchdog sichtbar warnt
                 # (auch nach Restart, dank persistenter Pending-Notes).
                 sender = getattr(ev, 'sender', None) if ev is not None else None
                 if sender and is_allowed_sender(
-                        sender, cfg.allowed_senders, cfg.admin_user):
+                    sender, cfg.allowed_senders, cfg.admin_user
+                ):
                     undecrypted_note(event_id, sender, cfg)
                 if ev is None:
                     # kein Event vom Server holbar -> korrupter Event-Cache
@@ -1909,11 +2152,15 @@ async def _dispatch_event(cfg, timeline, handler, event_id: str,
                 # CHANGED: Event vorhanden, aber unentschluesselbar (Room-Key
                 # fehlt) — ein Restart hilft nicht (Key existiert nirgends).
                 # Der Watchdog warnt im Raum, dann normal weitermachen.
-                log.info("event %s undecryptable (room key missing) — "
-                         "continuing without restart", event_id)
+                log.info(
+                    "event %s undecryptable (room key missing) — "
+                    "continuing without restart",
+                    event_id,
+                )
                 return
-        log.exception("dispatch event %s failed: %s: %s",
-                      event_id, type(exc).__name__, exc)
+        # CHANGED: exc text dropped from the message (TRY401) — log.exception
+        # already appends the full traceback.
+        log.exception("dispatch event %s failed: %s", event_id, type(exc).__name__)
 
 
 async def bot_mode(cfg: Config) -> None:
@@ -1941,11 +2188,22 @@ async def bot_mode(cfg: Config) -> None:
 
     handled_events: set = set()
     # Runtime state for `!vibe status` (per instance, in-memory only).
-    state = {"started": time.time(), "last_sync_ok": None, "last_sync_err": None,
-             "last_sync_err_text": "", "last_cmd": None, "cmds": 0}
+    state = {
+        "started": time.time(),
+        "last_sync_ok": None,
+        "last_sync_err": None,
+        "last_sync_err_text": "",
+        "last_cmd": None,
+        "cmds": 0,
+    }
 
-    async def handle_message(room_id: str, sender: str, body: str,
-                             event_id: str = None, reply_to: str = None) -> None:
+    async def handle_message(
+        room_id: str,
+        sender: str,
+        body: str,
+        event_id: str | None = None,  # CHANGED: explicit Optional (RUF013)
+        reply_to: str | None = None,
+    ) -> None:  # CHANGED: explicit Optional (RUF013)
         if room_id != cfg.room_id or sender == cfg.user_id:
             return
         if event_id:
@@ -1960,8 +2218,9 @@ async def bot_mode(cfg: Config) -> None:
                 return
             status = await verification_status_text(client, sender)
             log.info("!trust from %s: %s", sender, status)
-            await send_text(client, cfg.room_id,
-                            f"trust status: {status}", cfg.max_chunk)
+            await send_text(
+                client, cfg.room_id, f"trust status: {status}", cfg.max_chunk
+            )
             return
         if body.strip() == "!verify":
             if not is_allowed_sender(sender, cfg.allowed_senders, cfg.admin_user):
@@ -1970,9 +2229,13 @@ async def bot_mode(cfg: Config) -> None:
             try:
                 controller = await client.get_session_verification_controller()
                 await controller.request_user_verification(sender)
-                await send_text(client, cfg.room_id,
-                                f"verification request sent to {sender} — "
-                                "confirm the emojis in Element", cfg.max_chunk)
+                await send_text(
+                    client,
+                    cfg.room_id,
+                    f"verification request sent to {sender} — "
+                    "confirm the emojis in Element",
+                    cfg.max_chunk,
+                )
             except Exception as exc:
                 log.error("!verify failed: %s: %s", type(exc).__name__, exc)
             return
@@ -1987,9 +2250,12 @@ async def bot_mode(cfg: Config) -> None:
                 await send_text(client, cfg.room_id, report, cfg.max_chunk)
             except Exception as exc:
                 log.error("!check failed: %s: %s", type(exc).__name__, exc)
-                await send_text(client, cfg.room_id,
-                                f"!check failed: {type(exc).__name__}: {exc}",
-                                cfg.max_chunk)
+                await send_text(
+                    client,
+                    cfg.room_id,
+                    f"!check failed: {type(exc).__name__}: {exc}",
+                    cfg.max_chunk,
+                )
             return
         if not is_allowed_sender(sender, cfg.allowed_senders, cfg.admin_user):
             log.info("ignoring command from non-allowed sender %s", sender)
@@ -2003,8 +2269,9 @@ async def bot_mode(cfg: Config) -> None:
         # (!vibe@<instance> ...) antworten. Das Session-Routing unten
         # setzt die Session des Parent-Messages fort.
         if not prompt and reply_to:
-            parent = await reply_parent(timeline, reply_to,
-                                        fallback_fetch=fetch_event_fallback)
+            parent = await reply_parent(
+                timeline, reply_to, fallback_fetch=fetch_event_fallback
+            )
             if parent and parent[0] == cfg.user_id:
                 log.info("reply to bot message without prefix — treating as command")
                 tag, prompt = "", body.strip()
@@ -2013,15 +2280,26 @@ async def bot_mode(cfg: Config) -> None:
         # Instance routing: !vibe@<instance> is only handled by that instance.
         if tag:
             if cfg.instance_name and tag != cfg.instance_name:
-                log.info("command for instance @%s — not me (%s), ignoring",
-                         tag, cfg.instance_name)
+                log.info(
+                    "command for instance @%s — not me (%s), ignoring",
+                    tag,
+                    cfg.instance_name,
+                )
                 return
-            if cfg.known_instances and tag not in cfg.known_instances \
-                    and cfg.instance_name == cfg.default_instance:
-                await send_text(client, cfg.room_id,
-                                "unbekannte Instanz @" + tag + " — bekannt: "
-                                + ", ".join("@" + i for i in cfg.known_instances),
-                                cfg.max_chunk)
+            if (
+                cfg.known_instances
+                and tag not in cfg.known_instances
+                and cfg.instance_name == cfg.default_instance
+            ):
+                await send_text(
+                    client,
+                    cfg.room_id,
+                    "unbekannte Instanz @"
+                    + tag
+                    + " — bekannt: "
+                    + ", ".join("@" + i for i in cfg.known_instances),
+                    cfg.max_chunk,
+                )
                 return
         # `!vibe status` is answered by EVERY instance when untagged (each
         # reports its own state; a missing answer = instance down). With a tag
@@ -2045,30 +2323,45 @@ async def bot_mode(cfg: Config) -> None:
                 # loest nur 8-Zeichen-Kuerzel auf, eine komplette UUID im
                 # [s:...]-Token wuerde "unbekannte Session" liefern.
                 on = ["[s:" + i[:8] + "]" for i in relay_on_ids(cfg.data_dir)]
-                await send_text(client, cfg.room_id,
-                                inst + "relay AN fuer: "
-                                + (", ".join(on) if on else "(niemanden)"),
-                                cfg.max_chunk)
+                await send_text(
+                    client,
+                    cfg.room_id,
+                    inst + "relay AN fuer: " + (", ".join(on) if on else "(niemanden)"),
+                    cfg.max_chunk,
+                )
                 return
             target = parts_[3] if len(parts_) > 3 else ""
             if not target:
-                await send_text(client, cfg.room_id,
-                                inst + "usage: relay session deactivate <id|all>",
-                                cfg.max_chunk)
+                await send_text(
+                    client,
+                    cfg.room_id,
+                    inst + "usage: relay session deactivate <id|all>",
+                    cfg.max_chunk,
+                )
                 return
             removed = relay_deactivate(cfg.data_dir, target)
-            await send_text(client, cfg.room_id,
-                            inst + "relay deaktiviert: "
-                            + (", ".join(r[:8] for r in removed) if removed
-                               else "(keine Treffer)"),
-                            cfg.max_chunk)
+            await send_text(
+                client,
+                cfg.room_id,
+                inst
+                + "relay deaktiviert: "
+                + (", ".join(r[:8] for r in removed) if removed else "(keine Treffer)"),
+                cfg.max_chunk,
+            )
             return
         # Untagged commands are only handled by the default instance — otherwise
         # every bot instance in the room would answer the same command.
-        if not tag and cfg.instance_name and cfg.default_instance \
-                and cfg.instance_name != cfg.default_instance:
-            log.info("untagged command — default instance is %s, not me (%s), ignoring",
-                     cfg.default_instance, cfg.instance_name)
+        if (
+            not tag
+            and cfg.instance_name
+            and cfg.default_instance
+            and cfg.instance_name != cfg.default_instance
+        ):
+            log.info(
+                "untagged command — default instance is %s, not me (%s), ignoring",
+                cfg.default_instance,
+                cfg.instance_name,
+            )
             return
         # Static help text: the (default) instance answers, no per-instance
         # duplication like `status`.
@@ -2081,21 +2374,32 @@ async def bot_mode(cfg: Config) -> None:
         # (previous behaviour).
         ref_short, ref_instance, prompt = extract_session_ref(prompt)
         if ref_instance and cfg.instance_name and ref_instance != cfg.instance_name:
-            log.info("session ref for instance @%s — not me (%s), ignoring",
-                     ref_instance, cfg.instance_name)
+            log.info(
+                "session ref for instance @%s — not me (%s), ignoring",
+                ref_instance,
+                cfg.instance_name,
+            )
             return
         if not ref_short and reply_to:
             # Reply in Element on a bot answer -> route to that session.
             # CHANGED: fallback_fetch mitgeben fuer den Fall, dass der
             # SDK-Event-Cache korrumpiert ist (Eltern-Event nicht in der
             # Timeline) — sonst startet ein Reply stumm eine neue Session.
-            ref = await session_ref_from_reply(timeline, reply_to,
-                                               fallback_fetch=fetch_event_fallback)
+            ref = await session_ref_from_reply(
+                timeline, reply_to, fallback_fetch=fetch_event_fallback
+            )
             if ref:
                 ref_short, ref_instance = ref
-                if ref_instance and cfg.instance_name and ref_instance != cfg.instance_name:
-                    log.info("reply-routing to instance @%s — not me (%s), ignoring",
-                             ref_instance, cfg.instance_name)
+                if (
+                    ref_instance
+                    and cfg.instance_name
+                    and ref_instance != cfg.instance_name
+                ):
+                    log.info(
+                        "reply-routing to instance @%s — not me (%s), ignoring",
+                        ref_instance,
+                        cfg.instance_name,
+                    )
                     return
                 log.info("reply-routing via %s -> [s:%s]", reply_to, ref_short)
         resume_session = None
@@ -2103,12 +2407,18 @@ async def bot_mode(cfg: Config) -> None:
             resume_session = lookup_session(cfg.data_dir, ref_short)
             if resume_session is None:
                 hint = f" auf Instanz {cfg.instance_name}" if cfg.instance_name else ""
-                await send_text(client, cfg.room_id,
-                                f"[s:{ref_short}] unbekannte Session{hint} — ich kenne nur die, "
-                                "die bereits in diesen Raum geschrieben haben.", cfg.max_chunk)
+                await send_text(
+                    client,
+                    cfg.room_id,
+                    f"[s:{ref_short}] unbekannte Session{hint} — ich kenne nur die, "
+                    "die bereits in diesen Raum geschrieben haben.",
+                    cfg.max_chunk,
+                )
                 return
             log.info("routing command to session %s (%s)", resume_session, ref_short)
-        log.info("command from %s%s: %s", sender, f" @{tag}" if tag else "", prompt[:80])
+        log.info(
+            "command from %s%s: %s", sender, f" @{tag}" if tag else "", prompt[:80]
+        )
         state["cmds"] += 1
         state["last_cmd"] = {"ts": time.time(), "body": prompt[:40]}
         await cleanup_stale_acks(cfg, client)
@@ -2118,8 +2428,11 @@ async def bot_mode(cfg: Config) -> None:
         # die echte Antwort gepostet ist (bei Resumed-Commands ist das
         # Session-Kuerzel bekannt, bei neuen Sessions zuert leer).
         if ack_sent:
-            record_ack_pending(cfg, ack_sent[0],
-                               session_short(resume_session) if resume_session else "")
+            record_ack_pending(
+                cfg,
+                ack_sent[0],
+                session_short(resume_session) if resume_session else "",
+            )
         # The post_llm hook of the vibe subprocess posts the final answer with
         # its [s:...] prefix. We only send the answer ourselves if the hook
         # did not (fallback, e.g. hook broken) — detected via hook-last.json.
@@ -2137,12 +2450,18 @@ async def bot_mode(cfg: Config) -> None:
             fallback_prefix = ""
             if resume_session:
                 short = session_short(resume_session)
-                fallback_prefix = (f"[{cfg.instance_name} s:{short}]\n" if cfg.instance_name
-                                   else f"[s:{short}]\n")
-            await send_text(client, cfg.room_id, fallback_prefix + answer, cfg.max_chunk)
+                fallback_prefix = (
+                    f"[{cfg.instance_name} s:{short}]\n"
+                    if cfg.instance_name
+                    else f"[s:{short}]\n"
+                )
+            await send_text(
+                client, cfg.room_id, fallback_prefix + answer, cfg.max_chunk
+            )
             # CHANGED: Fallback-Antwort ersetzt ebenfalls den Ack.
-            await redact_ack_for_answer(cfg, client, session_short(resume_session)
-                                        if resume_session else "")
+            await redact_ack_for_answer(
+                cfg, client, session_short(resume_session) if resume_session else ""
+            )
 
     # Make sure we are in the configured room (join by id or alias).
     if client.get_room(cfg.room_id) is None:
@@ -2150,8 +2469,12 @@ async def bot_mode(cfg: Config) -> None:
             await client.join_room_by_id_or_alias(cfg.room_id, [])
             log.info("joined configured room %s", cfg.room_id)
         except Exception as exc:
-            log.error("joining configured room %s failed: %s: %s",
-                      cfg.room_id, type(exc).__name__, exc)
+            log.error(
+                "joining configured room %s failed: %s: %s",
+                cfg.room_id,
+                type(exc).__name__,
+                exc,
+            )
 
     # SAS / cross-signing verification controller (auto-accept + confirm).
     controller = None
@@ -2160,8 +2483,9 @@ async def bot_mode(cfg: Config) -> None:
         controller.set_delegate(VerificationDelegate(controller, cfg.data_dir))
         log.info("verification controller ready (auto-accept SAS)")
     except Exception as exc:
-        log.error("verification controller setup failed: %s: %s",
-                  type(exc).__name__, exc)
+        log.error(
+            "verification controller setup failed: %s: %s", type(exc).__name__, exc
+        )
 
     # One-shot auto verification for fresh setups: MATRIX_AUTO_REQUEST_VERIFICATION
     # holds comma-separated user IDs; we request user verification once (until the
@@ -2169,15 +2493,23 @@ async def bot_mode(cfg: Config) -> None:
     # request in Element and accepts it there; we auto-confirm the SAS side.
     # This avoids Element targeting a stale bot device when initiating from its
     # side (the bot account must have exactly one device — see README).
-    for target in pending_auto_verify(cfg.data_dir, env("MATRIX_AUTO_REQUEST_VERIFICATION")):
+    for target in pending_auto_verify(
+        cfg.data_dir, env("MATRIX_AUTO_REQUEST_VERIFICATION")
+    ):
         if controller is None:
             break
         try:
             await controller.request_user_verification(target)
-            log.info("requested user verification with %s — accept it in Element", target)
+            log.info(
+                "requested user verification with %s — accept it in Element", target
+            )
         except Exception as exc:
-            log.error("request_user_verification(%s) failed: %s: %s",
-                      target, type(exc).__name__, exc)
+            log.error(
+                "request_user_verification(%s) failed: %s: %s",
+                target,
+                type(exc).__name__,
+                exc,
+            )
 
     # Sliding Sync keeps the SDK-side crypto pipeline running (to-device
     # events, key gossiping, key backup, verification). New messages are
@@ -2227,19 +2559,32 @@ async def bot_mode(cfg: Config) -> None:
                 undecrypted_note(event_id, sender, cfg)
     except Exception:
         log.exception('startup undecrypted scan failed (ignored)')
+
     # CHANGED: Fallback-Fetch ueber Room.load_or_fetch_event (Server-Fetch
     # inkl. Entschluesselung) — rettet Nachrichten, wenn der SDK-Event-Cache
     # korrumpiert ist (Events erscheinen dann nie in der Timeline). Wird an
     # den Watchdog (Dispatch) und das Reply-Routing durchgereicht.
     async def fetch_event_fallback(event_id: str):
         return await room.load_or_fetch_event(event_id)
+
     await timeline.add_listener(RoomTimelineListener(cfg.room_id, handle_message))
-    watchdog = asyncio.create_task(raw_sync_watchdog(cfg, timeline, handle_message,
-                                                     state,
-                                                     fallback_fetch=fetch_event_fallback,
-                                                     client=client))
-    log.info("listening in %s (prefix %r, instance %r, default %r)",
-             cfg.room_id, cfg.prefix, cfg.instance_name or "-", cfg.default_instance or "-")
+    watchdog = asyncio.create_task(
+        raw_sync_watchdog(
+            cfg,
+            timeline,
+            handle_message,
+            state,
+            fallback_fetch=fetch_event_fallback,
+            client=client,
+        )
+    )
+    log.info(
+        "listening in %s (prefix %r, instance %r, default %r)",
+        cfg.room_id,
+        cfg.prefix,
+        cfg.instance_name or "-",
+        cfg.default_instance or "-",
+    )
 
     try:
         await asyncio.Event().wait()  # run forever
@@ -2278,8 +2623,10 @@ async def hook_mode(cfg: Config) -> None:
     # which Vibe session it came from (and route follow-ups via [s:...]).
     session_id = payload.get("session_id") or ""
     if not relay_active(cfg.data_dir, session_id):
-        log.info("hook: relay AUS fuer session %s — Antwort wird nicht gepostet",
-                 session_id or "?")
+        log.info(
+            "hook: relay AUS fuer session %s — Antwort wird nicht gepostet",
+            session_id or "?",
+        )
         return
     short = record_session(cfg.data_dir, session_id) if session_id else ""
     if short:
@@ -2315,7 +2662,9 @@ async def hook_mode(cfg: Config) -> None:
     # Serialize concurrent hook runs (e.g. several Vibe sessions) on the
     # shared hook store via an exclusive lock.
     cfg.data_dir.mkdir(parents=True, exist_ok=True)
-    with open(cfg.data_dir / "hook.lock", "w") as lock_file:
+    # CHANGED: noqa ASYNC230 — the exclusive flock must be held across the
+    # awaits below; moving it to a thread would change lock semantics.
+    with open(cfg.data_dir / "hook.lock", "w") as lock_file:  # noqa: ASYNC230
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         client = await build_client(cfg, cfg.data_dir)
         if client.user_id():
@@ -2353,15 +2702,22 @@ async def hook_mode(cfg: Config) -> None:
         # Antwort selbst ersetzt die Empfangsbestaetigung im Raum.
         await redact_ack_for_answer(cfg, client, short)
         try:
-            state_file.write_text(json.dumps(
-                {"turn_id": turn_id, "digest": digest, "session_id": session_id}))
+            state_file.write_text(
+                json.dumps(
+                    {"turn_id": turn_id, "digest": digest, "session_id": session_id}
+                )
+            )
             if turn_id:
                 posted_turns.append(turn_id)
                 turns_file.write_text(json.dumps(posted_turns[-100:]))
         except Exception as exc:
             log.warning("hook: could not persist dedupe state: %s", exc)
-        log.info("hook: posted answer to %s (session %s, turn %s)",
-                 cfg.room_id, short or "?", turn_id)
+        log.info(
+            "hook: posted answer to %s (session %s, turn %s)",
+            cfg.room_id,
+            short or "?",
+            turn_id,
+        )
 
 
 def relay_dir(data_dir: Path) -> Path:
@@ -2440,8 +2796,11 @@ def relay_mode(data_dir: Path, action: str, session_id: str = "") -> None:
     if action == "status":
         sid = session_id or _detect_session_id()
         on = sorted(p.stem for p in rd.glob("*.on")) if rd.is_dir() else []
-        state = "AN (bot-run via MATRIX_RELAY=1)" if os.environ.get("MATRIX_RELAY") == "1" \
+        state = (
+            "AN (bot-run via MATRIX_RELAY=1)"
+            if os.environ.get("MATRIX_RELAY") == "1"
             else ("AN" if (sid and (rd / f"{sid}.on").exists()) else "AUS")
+        )
         print(f"session: {sid or '(unbekannt)'}")
         print(f"relay dieser session: {state}")
         print(f"relay AN fuer: {', '.join(on) if on else '(niemanden)'}")
@@ -2464,14 +2823,21 @@ def relay_mode(data_dir: Path, action: str, session_id: str = "") -> None:
 
 
 async def main() -> None:
-    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
-                        format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=os.environ.get("LOG_LEVEL", "INFO"),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["bot", "hook", "relay", "cleanup"])
-    parser.add_argument("arg1", nargs="?", default="",
-                        help="relay mode: on|off|status; cleanup mode: dry-run")
-    parser.add_argument("arg2", nargs="?", default="",
-                        help="relay mode: optional session id")
+    parser.add_argument(
+        "arg1",
+        nargs="?",
+        default="",
+        help="relay mode: on|off|status; cleanup mode: dry-run",
+    )
+    parser.add_argument(
+        "arg2", nargs="?", default="", help="relay mode: optional session id"
+    )
     args = parser.parse_args()
     if not SDK_AVAILABLE and args.mode in ("bot", "hook"):
         sys.stderr.write(
@@ -2479,14 +2845,18 @@ async def main() -> None:
         )
         sys.exit(2)
     init_sdk_platform()
-    base = Path(os.environ.get("MATRIX_DATA_DIR", str(Path.home() / ".vibe/matrix/store")))
+    base = Path(
+        os.environ.get("MATRIX_DATA_DIR", str(Path.home() / ".vibe/matrix/store"))
+    )
     # Hook runs are short-lived and concurrent with the bot: share the bot's
     # store (the builder configures the MULTI_PROCESS cross-process lock, so
     # concurrent access is safe) so hook messages are sent as the bot's own
     # cross-signed device instead of piling up fresh unsigned devices.
     # MATRIX_HOOK_DATA_DIR can still force a separate store.
-    data_dir = base if args.mode in ("bot", "cleanup") else Path(
-        os.environ.get("MATRIX_HOOK_DATA_DIR", str(base))
+    data_dir = (
+        base
+        if args.mode in ("bot", "cleanup")
+        else Path(os.environ.get("MATRIX_HOOK_DATA_DIR", str(base)))
     )
     if args.mode == "hook":
         # Vibe discards hook stderr — without a file log, failed posts (e.g.

@@ -1,10 +1,10 @@
 """New coverage tests: bot subprocess, UIA delete flow, check/self-heal
 exit paths, recovery order, trust/verify reports, relay CLI, hook posting,
 store permissions. REQ references per docs/requirements.md / test-plan.md."""
+
 import asyncio
 import io
 import json
-import os
 import urllib.error
 from types import SimpleNamespace
 
@@ -22,22 +22,22 @@ def _fake_vibe(tmp_path, script):
 
 
 def _cfg(tmp_path, **over):
-    base = dict(
-        vibe_bin=str(tmp_path / "fake_vibe.sh"),
-        max_turns=20,
-        vibe_agent=None,
-        vibe_approval_policy="smart-approve",
-        vibe_workdir=None,
-        vibe_timeout_s=10,
-        data_dir=tmp_path,
-        user_id="@vibe:org",
-        device_id="DEV1",
-        room_id="!room:org",
-        max_chunk=4000,
-        instance_name=None,
-        password="pw",
-        homeserver="https://hs.example",
-    )
+    base = {  # CHANGED: dict() call rewritten as literal (C408)
+        "vibe_bin": str(tmp_path / "fake_vibe.sh"),
+        "max_turns": 20,
+        "vibe_agent": None,
+        "vibe_approval_policy": "smart-approve",
+        "vibe_workdir": None,
+        "vibe_timeout_s": 10,
+        "data_dir": tmp_path,
+        "user_id": "@vibe:org",
+        "device_id": "DEV1",
+        "room_id": "!room:org",
+        "max_chunk": 4000,
+        "instance_name": None,
+        "password": "pw",
+        "homeserver": "https://hs.example",
+    }
     base.update(over)
     return SimpleNamespace(**base)
 
@@ -48,8 +48,9 @@ def _cfg(tmp_path, **over):
 class TestRunVibeTimeout:
     # REQ-010: timeout kill produces the bracketed timeout answer.
     def test_timeout_kills_and_reports(self, tmp_path):
-        cfg = _cfg(tmp_path, vibe_bin=_fake_vibe(tmp_path, "sleep 30"),
-                   vibe_timeout_s=1)
+        cfg = _cfg(
+            tmp_path, vibe_bin=_fake_vibe(tmp_path, "sleep 30"), vibe_timeout_s=1
+        )
         result = asyncio.run(bot.run_vibe(cfg, "hallo"))
         assert result == "[vibe timed out after 1s]"
 
@@ -61,8 +62,7 @@ class TestRunVibeAnswer:
         assert asyncio.run(bot.run_vibe(cfg, "hallo")) == "Antwort"
 
     def test_nonzero_rc_prefixed(self, tmp_path):
-        cfg = _cfg(tmp_path,
-                   vibe_bin=_fake_vibe(tmp_path, "echo 'boom' >&2; exit 3"))
+        cfg = _cfg(tmp_path, vibe_bin=_fake_vibe(tmp_path, "echo 'boom' >&2; exit 3"))
         result = asyncio.run(bot.run_vibe(cfg, "hallo"))
         assert result.startswith("[vibe exited with rc=3]")
         assert "boom" in result
@@ -74,15 +74,15 @@ class TestRunVibeAnswer:
 
     def test_empty_output_reported(self, tmp_path):
         cfg = _cfg(tmp_path, vibe_bin=_fake_vibe(tmp_path, "true"))
-        assert asyncio.run(bot.run_vibe(cfg, "hallo")) == \
-            "[vibe produced no output]"
+        assert asyncio.run(bot.run_vibe(cfg, "hallo")) == "[vibe produced no output]"
 
 
 class TestRunVibeChunking:
     # REQ-010: long answers are chunkable (chunk_message applied to output).
     def test_long_answer_chunkable(self, tmp_path):
-        cfg = _cfg(tmp_path,
-                   vibe_bin=_fake_vibe(tmp_path, "printf 'x%.0s' $(seq 1 500)"))
+        cfg = _cfg(
+            tmp_path, vibe_bin=_fake_vibe(tmp_path, "printf 'x%.0s' $(seq 1 500)")
+        )
         text = asyncio.run(bot.run_vibe(cfg, "hallo"))
         assert len(bot.chunk_message(text, 100)) > 1
 
@@ -102,17 +102,28 @@ class TestCleanupUiaFlow:
 
     def test_uia_401_then_retry_with_session(self, tmp_path, monkeypatch):
         cfg = SimpleNamespace(
-            data_dir=tmp_path, user_id="@vibe:org", password="pw",
-            homeserver="https://hs.example")
+            data_dir=tmp_path,
+            user_id="@vibe:org",
+            password="pw",
+            homeserver="https://hs.example",
+        )
         (tmp_path / "device_id").write_text("OWN1")
         (tmp_path / "session.json").write_text('{"access_token": "tok"}')
         now = self.NOW
-        devices = {"devices": [
-            {"device_id": "OWN1", "display_name": "matrix-vibe-bot",
-             "last_seen_ts": now},
-            {"device_id": "OLD1", "display_name": None,
-             "last_seen_ts": now - 100 * 24 * 3600_000},
-        ]}
+        devices = {
+            "devices": [
+                {
+                    "device_id": "OWN1",
+                    "display_name": "matrix-vibe-bot",
+                    "last_seen_ts": now,
+                },
+                {
+                    "device_id": "OLD1",
+                    "display_name": None,
+                    "last_seen_ts": now - 100 * 24 * 3600_000,
+                },
+            ]
+        }
         calls = []
 
         class _Resp(io.BytesIO):
@@ -129,16 +140,21 @@ class TestCleanupUiaFlow:
             body = json.loads(req.data.decode())
             if "auth" not in body:
                 raise urllib.error.HTTPError(
-                    req.full_url, 401, "Unauthorized", None,
-                    io.BytesIO(b'{"session": "SESS", "flows": '
-                               b'[{"stages": ["m.login.password"]}]}'))
+                    req.full_url,
+                    401,
+                    "Unauthorized",
+                    None,
+                    io.BytesIO(
+                        b'{"session": "SESS", "flows": '
+                        b'[{"stages": ["m.login.password"]}]}'
+                    ),
+                )
             return _Resp(b"{}")
 
         monkeypatch.setattr(bot.urllib.request, "urlopen", fake_urlopen)
         # env defaults: 48h fresh window, 336h bot window — set env vars
         # deterministically for the test.
-        monkeypatch.setattr(bot, "env",
-                            lambda k, default=None, required=False: default)
+        monkeypatch.setattr(bot, "env", lambda k, default=None, required=False: default)
         deleted = bot._cleanup_devices(cfg, dry_run=False)
         assert deleted == 1
         # Second delete_devices call carries the UIA session + password.
@@ -150,13 +166,22 @@ class TestCleanupUiaFlow:
 
     def test_uia_401_without_session_aborts(self, tmp_path, monkeypatch):
         cfg = SimpleNamespace(
-            data_dir=tmp_path, user_id="@vibe:org", password="pw",
-            homeserver="https://hs.example")
+            data_dir=tmp_path,
+            user_id="@vibe:org",
+            password="pw",
+            homeserver="https://hs.example",
+        )
         (tmp_path / "device_id").write_text("OWN1")
         (tmp_path / "session.json").write_text('{"access_token": "tok"}')
-        devices = {"devices": [
-            {"device_id": "OLD1", "display_name": None,
-             "last_seen_ts": 1_800_000_000_000 - 100 * 24 * 3600_000}]}
+        devices = {
+            "devices": [
+                {
+                    "device_id": "OLD1",
+                    "display_name": None,
+                    "last_seen_ts": 1_800_000_000_000 - 100 * 24 * 3600_000,
+                }
+            ]
+        }
 
         class _Resp(io.BytesIO):
             def __enter__(self):
@@ -168,12 +193,12 @@ class TestCleanupUiaFlow:
         def fake_urlopen(req, timeout=None):
             if req.full_url.endswith("/devices"):
                 return _Resp(json.dumps(devices).encode())
-            raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized",
-                                         None, io.BytesIO(b'{"flows": []}'))
+            raise urllib.error.HTTPError(
+                req.full_url, 401, "Unauthorized", None, io.BytesIO(b'{"flows": []}')
+            )
 
         monkeypatch.setattr(bot.urllib.request, "urlopen", fake_urlopen)
-        monkeypatch.setattr(bot, "env",
-                            lambda k, default=None, required=False: default)
+        monkeypatch.setattr(bot, "env", lambda k, default=None, required=False: default)
         assert bot._cleanup_devices(cfg, dry_run=False) == -1
 
 
@@ -204,17 +229,21 @@ class TestCheckCommandExitPath:
             backup_state=lambda: SimpleNamespace(name="ENABLED"),
         )
         client = SimpleNamespace(encryption=lambda: enc)
-        monkeypatch.setattr(bot, "_query_signature_chain",
-                            lambda c: {"device_keys": {cfg.user_id: {}}})
+        monkeypatch.setattr(
+            bot, "_query_signature_chain", lambda c: {"device_keys": {cfg.user_id: {}}}
+        )
         monkeypatch.setattr(bot, "heal_missing_device_keys", lambda c: True)
         posted = []
         monkeypatch.setattr(
-            bot, "send_text",
-            lambda client, room, text, chunk: posted.append(text) or
-            asyncio.sleep(0))
-        monkeypatch.setattr(bot.os, "_exit",
-                            lambda code: (_ for _ in ()).throw(
-                                RuntimeError(f"exit:{code}")))
+            bot,
+            "send_text",
+            lambda client, room, text, chunk: posted.append(text) or asyncio.sleep(0),
+        )
+        monkeypatch.setattr(
+            bot.os,
+            "_exit",
+            lambda code: (_ for _ in ()).throw(RuntimeError(f"exit:{code}")),
+        )
         with pytest.raises(RuntimeError, match="exit:76"):
             asyncio.run(bot.check_command(cfg, client))
         assert any("self-healing" in p for p in posted)
@@ -228,14 +257,16 @@ class TestCheckCommandExitPath:
             backup_state=lambda: SimpleNamespace(name="ENABLED"),
         )
         client = SimpleNamespace(encryption=lambda: enc)
-        monkeypatch.setattr(bot, "_query_signature_chain",
-                            lambda c: {"device_keys": {cfg.user_id: {}}})
+        monkeypatch.setattr(
+            bot, "_query_signature_chain", lambda c: {"device_keys": {cfg.user_id: {}}}
+        )
         monkeypatch.setattr(bot, "heal_missing_device_keys", lambda c: False)
-        monkeypatch.setattr(bot, "send_text",
-                            lambda *a: asyncio.sleep(0))
-        monkeypatch.setattr(bot.os, "_exit",
-                            lambda code: (_ for _ in ()).throw(
-                                RuntimeError(f"exit:{code}")))
+        monkeypatch.setattr(bot, "send_text", lambda *a: asyncio.sleep(0))
+        monkeypatch.setattr(
+            bot.os,
+            "_exit",
+            lambda code: (_ for _ in ()).throw(RuntimeError(f"exit:{code}")),
+        )
         report = asyncio.run(bot.check_command(cfg, client))
         assert "no uploaded keys" in report
 
@@ -248,8 +279,7 @@ class TestRecoveryOrder:
         enc = SimpleNamespace(
             recovery_state=lambda: SimpleNamespace(name="INCOMPLETE"),
             recover=_AsyncRecorder(result=None),
-            enable_recovery=_AsyncRecorder(
-                raise_exc=AssertionError("must not run")),
+            enable_recovery=_AsyncRecorder(raise_exc=AssertionError("must not run")),
         )
         client = SimpleNamespace(encryption=lambda: enc)
         asyncio.run(bot.ensure_recovery(client, tmp_path))
@@ -296,31 +326,37 @@ class TestTrustReport:
             user_identity=_AsyncRecorder(result=ident),
         )
         if fail:
+
             def boom(*a, **k):
                 raise RuntimeError("kaputt")
+
             enc.verification_state = boom
         return SimpleNamespace(encryption=lambda: enc)
 
     def test_verified_state_reported(self):
         ident = SimpleNamespace(is_verified=lambda: True)
-        text = asyncio.run(bot.verification_status_text(
-            self._client(ident=ident), "@foxcris:org"))
+        text = asyncio.run(
+            bot.verification_status_text(self._client(ident=ident), "@foxcris:org")
+        )
         assert "VERIFIED" in text and "verified" in text
 
     def test_unverified_identity_reported(self):
         ident = SimpleNamespace(is_verified=lambda: False)
-        text = asyncio.run(bot.verification_status_text(
-            self._client(ident=ident), "@foxcris:org"))
+        text = asyncio.run(
+            bot.verification_status_text(self._client(ident=ident), "@foxcris:org")
+        )
         assert "NOT verified" in text
 
     def test_missing_identity_reported(self):
-        text = asyncio.run(bot.verification_status_text(
-            self._client(ident=None), "@foxcris:org"))
+        text = asyncio.run(
+            bot.verification_status_text(self._client(ident=None), "@foxcris:org")
+        )
         assert "no cross-signing identity" in text
 
     def test_error_fail_soft(self):
-        text = asyncio.run(bot.verification_status_text(
-            self._client(fail=True), "@foxcris:org"))
+        text = asyncio.run(
+            bot.verification_status_text(self._client(fail=True), "@foxcris:org")
+        )
         assert "unavailable" in text
 
 
@@ -328,8 +364,7 @@ class TestTrustReport:
 
 
 class TestCheckCommandRemediation:
-    def _cfg_client(self, tmp_path, identity=None, recovery="UNKNOWN",
-                    devices=None):
+    def _cfg_client(self, tmp_path, identity=None, recovery="UNKNOWN", devices=None):
         (tmp_path / "device_id").write_text("DEV1")
         cfg = _cfg(tmp_path)
         enc = SimpleNamespace(
@@ -339,23 +374,37 @@ class TestCheckCommandRemediation:
             reset_identity=_AsyncRecorder(result=None),
         )
         client = SimpleNamespace(encryption=lambda: enc)
-        monkeypatch_this = {"cfg": cfg, "enc": enc, "client": client,
-                            "devices": devices or {}}
+        monkeypatch_this = {
+            "cfg": cfg,
+            "enc": enc,
+            "client": client,
+            "devices": devices or {},
+        }
         return monkeypatch_this
 
     def test_unsigned_no_siblings_resets_identity(self, tmp_path, monkeypatch):
-        state = self._cfg_client(tmp_path, identity=SimpleNamespace(),
-                                 recovery="ENABLED")
+        state = self._cfg_client(
+            tmp_path, identity=SimpleNamespace(), recovery="ENABLED"
+        )
         cfg, client = state["cfg"], state["client"]
-        monkeypatch.setattr(bot, "_query_signature_chain", lambda c: {
-            "device_keys": {cfg.user_id: {
-                "DEV1": {"keys": {"ed25519:DEV1": "k"},
-                         "signatures": {cfg.user_id: {}}}}}})
+        monkeypatch.setattr(
+            bot,
+            "_query_signature_chain",
+            lambda c: {
+                "device_keys": {
+                    cfg.user_id: {
+                        "DEV1": {
+                            "keys": {"ed25519:DEV1": "k"},
+                            "signatures": {cfg.user_id: {}},
+                        }
+                    }
+                }
+            },
+        )
         monkeypatch.setattr(bot, "ensure_cross_signing", _AsyncRecorder())
         monkeypatch.setattr(bot, "ensure_recovery", _AsyncRecorder())
         monkeypatch.setattr(bot, "_heal_recovery", _AsyncRecorder())
-        monkeypatch.setattr(bot, "_wait_until_signed",
-                            _AsyncRecorder(result=True))
+        monkeypatch.setattr(bot, "_wait_until_signed", _AsyncRecorder(result=True))
         monkeypatch.setattr(bot, "send_text", lambda *a: asyncio.sleep(0))
         report = asyncio.run(bot.check_command(cfg, client))
         assert state["enc"].reset_identity.calls
@@ -366,13 +415,21 @@ class TestCheckCommandRemediation:
         cfg, client = state["cfg"], state["client"]
         boot = _AsyncRecorder()
         monkeypatch.setattr(bot, "ensure_cross_signing", boot)
-        monkeypatch.setattr(bot, "_query_signature_chain", lambda c: {
-            "device_keys": {cfg.user_id: {
-                "DEV1": {"keys": {"ed25519:DEV1": "k"},
-                         "signatures": {cfg.user_id: {
-                             "ed25519:DEV1": "self"}}}}}})
-        monkeypatch.setattr(bot, "_wait_until_signed",
-                            _AsyncRecorder(result=True))
+        monkeypatch.setattr(
+            bot,
+            "_query_signature_chain",
+            lambda c: {
+                "device_keys": {
+                    cfg.user_id: {
+                        "DEV1": {
+                            "keys": {"ed25519:DEV1": "k"},
+                            "signatures": {cfg.user_id: {"ed25519:DEV1": "self"}},
+                        }
+                    }
+                }
+            },
+        )
+        monkeypatch.setattr(bot, "_wait_until_signed", _AsyncRecorder(result=True))
         monkeypatch.setattr(bot, "send_text", lambda *a: asyncio.sleep(0))
         report = asyncio.run(bot.check_command(cfg, client))
         assert boot.calls
@@ -403,9 +460,13 @@ class TestHookPosting:
     # REQ-030: hook posts only final answers of relay-active sessions,
     # prefixed with the routing token.
     def _payload(self, **over):
-        p = {"hook_event_name": "post_llm", "finish_reason": "stop",
-             "response_text": "Die Antwort",
-             "session_id": "0123456789abcdef", "turn_id": "t1"}
+        p = {
+            "hook_event_name": "post_llm",
+            "finish_reason": "stop",
+            "response_text": "Die Antwort",
+            "session_id": "0123456789abcdef",
+            "turn_id": "t1",
+        }
         p.update(over)
         return p
 
@@ -415,13 +476,12 @@ class TestHookPosting:
         fake_client = SimpleNamespace(
             user_id=lambda: "@vibe:org",
             encryption=lambda: SimpleNamespace(
-                wait_for_e2ee_initialization_tasks=_AsyncRecorder()),
+                wait_for_e2ee_initialization_tasks=_AsyncRecorder()
+            ),
             get_room=lambda room_id: SimpleNamespace(),
         )
-        monkeypatch.setattr(bot, "build_client",
-                            _AsyncRecorder(result=fake_client))
-        monkeypatch.setattr(bot, "resolve_room_id",
-                            _AsyncRecorder(result="!room:org"))
+        monkeypatch.setattr(bot, "build_client", _AsyncRecorder(result=fake_client))
+        monkeypatch.setattr(bot, "resolve_room_id", _AsyncRecorder(result="!room:org"))
         monkeypatch.setattr(bot, "redact_ack_for_answer", _AsyncRecorder())
         posted = []
 
@@ -441,13 +501,13 @@ class TestHookPosting:
         assert "Die Antwort" in posted[0]
 
     def test_tool_call_intermediate_not_posted(self, tmp_path, monkeypatch):
-        posted = self._run(tmp_path, monkeypatch, self._payload(
-            finish_reason="tool_call"))
+        posted = self._run(
+            tmp_path, monkeypatch, self._payload(finish_reason="tool_call")
+        )
         assert posted == []
 
     def test_empty_response_not_posted(self, tmp_path, monkeypatch):
-        posted = self._run(tmp_path, monkeypatch, self._payload(
-            response_text=""))
+        posted = self._run(tmp_path, monkeypatch, self._payload(response_text=""))
         assert posted == []
 
     def test_replay_turn_not_posted_twice(self, tmp_path, monkeypatch):

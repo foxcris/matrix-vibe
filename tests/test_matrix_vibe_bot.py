@@ -54,31 +54,43 @@ class TestParseCommand:
 class TestParseInstanceCommand:
     def test_untagged(self):
         from matrix_vibe_bot import parse_instance_command
+
         assert parse_instance_command("!vibe hello", "!vibe") == ("", "hello")
 
     def test_tagged(self):
         from matrix_vibe_bot import parse_instance_command
-        assert parse_instance_command("!vibe@volker-arch-ki hello there", "!vibe") == \
-            ("volker-arch-ki", "hello there")
+
+        assert parse_instance_command("!vibe@volker-arch-ki hello there", "!vibe") == (
+            "volker-arch-ki",
+            "hello there",
+        )
 
     def test_tagged_multiline(self):
         from matrix_vibe_bot import parse_instance_command
-        assert parse_instance_command("!vibe@ki line1\nline2", "!vibe") == ("ki", "line1\nline2")
+
+        assert parse_instance_command("!vibe@ki line1\nline2", "!vibe") == (
+            "ki",
+            "line1\nline2",
+        )
 
     def test_tagged_empty_prompt(self):
         from matrix_vibe_bot import parse_instance_command
+
         assert parse_instance_command("!vibe@ki", "!vibe") == ("ki", "")
 
     def test_no_prefix(self):
         from matrix_vibe_bot import parse_instance_command
+
         assert parse_instance_command("hello !vibe@ki", "!vibe") == (None, None)
 
     def test_word_boundary(self):
         from matrix_vibe_bot import parse_instance_command
+
         assert parse_instance_command("!vibexyz@ki foo", "!vibe") == (None, None)
 
     def test_custom_prefix(self):
         from matrix_vibe_bot import parse_instance_command
+
         assert parse_instance_command("vibe:@ki go", "vibe:") == ("ki", "go")
 
 
@@ -202,8 +214,9 @@ def _fake_text_event(sender, body, own=False):
     kind = SimpleNamespace(is_MESSAGE=lambda: True, content=msg)
     msg_like = SimpleNamespace(kind=kind)
     content = SimpleNamespace(is_MSG_LIKE=lambda: True, content=msg_like)
-    return SimpleNamespace(as_event=lambda: SimpleNamespace(
-        is_own=own, sender=sender, content=content))
+    return SimpleNamespace(
+        as_event=lambda: SimpleNamespace(is_own=own, sender=sender, content=content)
+    )
 
 
 class _FakeAppendDiff:
@@ -236,7 +249,9 @@ class TestRoomTimelineListener:
         listener = RoomTimelineListener("!room:org", handler)
 
         async def run():
-            listener.on_update([_FakeAppendDiff([_fake_text_event("@a:org", "!vibe hi")])])
+            listener.on_update(
+                [_FakeAppendDiff([_fake_text_event("@a:org", "!vibe hi")])]
+            )
             await asyncio.sleep(0.05)
 
         asyncio.run(run())
@@ -249,15 +264,25 @@ class TestRoomTimelineListener:
             seen.append(body)
 
         listener = RoomTimelineListener("!room:org", handler)
-        non_text = SimpleNamespace(as_event=lambda: SimpleNamespace(
-            is_own=False, sender="@a:org",
-            content=SimpleNamespace(is_MSG_LIKE=lambda: False)))
+        non_text = SimpleNamespace(
+            as_event=lambda: SimpleNamespace(
+                is_own=False,
+                sender="@a:org",
+                content=SimpleNamespace(is_MSG_LIKE=lambda: False),
+            )
+        )
 
         async def run():
-            listener.on_update([_FakeAppendDiff([
-                _fake_text_event("@bot:org", "own echo", own=True),
-                non_text,
-            ])])
+            listener.on_update(
+                [
+                    _FakeAppendDiff(
+                        [
+                            _fake_text_event("@bot:org", "own echo", own=True),
+                            non_text,
+                        ]
+                    )
+                ]
+            )
             await asyncio.sleep(0.05)
 
         asyncio.run(run())
@@ -282,7 +307,6 @@ class TestVerificationDelegateMarker:
         delegate = VerificationDelegate(ctrl, tmp_path)
         delegate.did_finish()
         assert (tmp_path / "verified").exists()
-
 
 
 class TestDispatchEvent:
@@ -319,6 +343,7 @@ class TestDispatchEvent:
 class TestSessionRouting:
     def test_extract_session_ref(self):
         from matrix_vibe_bot import extract_session_ref
+
         ref, inst, prompt = extract_session_ref("[s:bb2329e5] mach bitte das licht an")
         assert ref == "bb2329e5"
         assert inst is None
@@ -326,6 +351,7 @@ class TestSessionRouting:
 
     def test_extract_session_ref_absent(self):
         from matrix_vibe_bot import extract_session_ref
+
         ref, inst, prompt = extract_session_ref("normale nachricht ohne token")
         assert ref is None
         assert inst is None
@@ -333,6 +359,7 @@ class TestSessionRouting:
 
     def test_extract_session_ref_with_instance_prefix(self):
         from matrix_vibe_bot import extract_session_ref
+
         ref, inst, prompt = extract_session_ref("[volker-arch-ki s:bb2329e5] licht an")
         assert ref == "bb2329e5"
         assert inst == "volker-arch-ki"
@@ -340,13 +367,15 @@ class TestSessionRouting:
 
     def test_extract_session_ref_with_instance_suffix(self):
         from matrix_vibe_bot import extract_session_ref
+
         ref, inst, prompt = extract_session_ref("[s:bb2329e5@volker-arch] licht an")
         assert ref == "bb2329e5"
         assert inst == "volker-arch"
         assert prompt == "licht an"
 
     def test_record_and_lookup(self, tmp_path):
-        from matrix_vibe_bot import record_session, lookup_session, session_short
+        from matrix_vibe_bot import lookup_session, record_session, session_short
+
         sid = "bb2329e5-b0c2-8ca3-1906-ad3741f6b20a"
         short = record_session(tmp_path, sid)
         assert short == session_short(sid) == "bb2329e5"
@@ -356,17 +385,29 @@ class TestSessionRouting:
 
 class TestStatusText:
     def _cfg(self, **kw):
-        base = dict(instance_name="volker-arch", default_instance="volker-arch",
-                    user_id="@vibe:boehme.cologne", device_id="2FGIRHIVSN")
+        # CHANGED: dict() call rewritten as literal (C408)
+        base = {
+            "instance_name": "volker-arch",
+            "default_instance": "volker-arch",
+            "user_id": "@vibe:boehme.cologne",
+            "device_id": "2FGIRHIVSN",
+        }
         base.update(kw)
         return SimpleNamespace(**base)
 
     def test_contains_instance_device_uptime_cmds(self):
         import time
+
         from matrix_vibe_bot import status_text
-        state = {"started": time.time() - 3661, "last_sync_ok": time.time() - 5,
-                 "last_sync_err": None, "last_sync_err_text": "",
-                 "last_cmd": {"ts": time.time() - 60, "body": "hallo"}, "cmds": 3}
+
+        state = {
+            "started": time.time() - 3661,
+            "last_sync_ok": time.time() - 5,
+            "last_sync_err": None,
+            "last_sync_err_text": "",
+            "last_cmd": {"ts": time.time() - 60, "body": "hallo"},
+            "cmds": 3,
+        }
         s = status_text(self._cfg(), state)
         assert "instance=volker-arch (default)" in s
         assert "device=2FGIRHIVSN" in s
@@ -377,25 +418,44 @@ class TestStatusText:
 
     def test_sync_error_is_shown(self):
         import time
+
         from matrix_vibe_bot import status_text
-        state = {"started": time.time(), "last_sync_ok": time.time() - 70,
-                 "last_sync_err": time.time() - 10,
-                 "last_sync_err_text": "HTTPError: HTTP Error 502: Bad Gateway",
-                 "last_cmd": None, "cmds": 0}
-        s = status_text(self._cfg(instance_name="volker-arch-ki",
-                                   default_instance="volker-arch"), state)
+
+        state = {
+            "started": time.time(),
+            "last_sync_ok": time.time() - 70,
+            "last_sync_err": time.time() - 10,
+            "last_sync_err_text": "HTTPError: HTTP Error 502: Bad Gateway",
+            "last_cmd": None,
+            "cmds": 0,
+        }
+        s = status_text(
+            self._cfg(instance_name="volker-arch-ki", default_instance="volker-arch"),
+            state,
+        )
         assert "instance=volker-arch-ki," in s  # not default -> no marker
         assert "(default)" not in s.split("instance=")[1].split(",")[0]
         assert "last error" in s and "502" in s
 
     def test_legacy_single_instance(self):
         import time
+
         from matrix_vibe_bot import status_text
+
         cfg = self._cfg(instance_name="", default_instance="")
-        state = {"started": time.time(), "last_sync_ok": None,
-                 "last_sync_err": None, "last_cmd": None, "cmds": 0}
+        state = {
+            "started": time.time(),
+            "last_sync_ok": None,
+            "last_sync_err": None,
+            "last_cmd": None,
+            "cmds": 0,
+        }
         s = status_text(cfg, state)
-        assert s.startswith("[single] status:") and "instance=-" in s and "sync: ok never" in s
+        assert (
+            s.startswith("[single] status:")
+            and "instance=-" in s
+            and "sync: ok never" in s
+        )
 
 
 class TestCleanupKeepRule:
@@ -409,39 +469,52 @@ class TestCleanupKeepRule:
 
     def test_own_device_always_kept(self):
         from matrix_vibe_bot import cleanup_keep_rule
+
         devs = [self._dev("OWN"), self._dev("OWN", "matrix-vibe-bot", None)]
-        assert cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH,
-                                 self.BOT_FRESH) == []
+        assert (
+            cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH, self.BOT_FRESH) == []
+        )
 
     def test_fresh_named_bot_device_of_other_instance_kept(self):
         from matrix_vibe_bot import cleanup_keep_rule
+
         devs = [self._dev("OTHER", "matrix-vibe-bot", self.NOW - 3600_000)]
-        assert cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH,
-                                 self.BOT_FRESH) == []
+        assert (
+            cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH, self.BOT_FRESH) == []
+        )
 
     def test_offline_sibling_bot_device_within_bot_window_kept(self):
         # CHANGED: Ki-Bot war tagelang offline (>48h) und wuerde vom alten
         # 48h-Fenster geloescht (=> ausgeloggt); das groessere Bot-Fenster
         # muss ihn behalten.
         from matrix_vibe_bot import cleanup_keep_rule
+
         devs = [self._dev("KI", "matrix-vibe-bot", self.NOW - 5 * 24 * 3600_000)]
-        assert cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH,
-                                 self.BOT_FRESH) == []
+        assert (
+            cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH, self.BOT_FRESH) == []
+        )
 
     def test_stale_named_bot_device_deleted(self):
         from matrix_vibe_bot import cleanup_keep_rule
+
         devs = [self._dev("OLD", "matrix-vibe-bot", self.NOW - self.BOT_FRESH - 1)]
-        assert cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH,
-                                 self.BOT_FRESH) == ["OLD"]
+        assert cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH, self.BOT_FRESH) == [
+            "OLD"
+        ]
 
     def test_unnamed_and_diag_devices_deleted(self):
         from matrix_vibe_bot import cleanup_keep_rule
-        devs = [self._dev("ADHOC", None, self.NOW - 1000),
-                self._dev("DIAG", "diag-x-123", self.NOW - 1000),
-                self._dev("NONAME", None, None)]
-        assert cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH,
-                                 self.BOT_FRESH) == \
-            ["ADHOC", "DIAG", "NONAME"]
+
+        devs = [
+            self._dev("ADHOC", None, self.NOW - 1000),
+            self._dev("DIAG", "diag-x-123", self.NOW - 1000),
+            self._dev("NONAME", None, None),
+        ]
+        assert cleanup_keep_rule(devs, "OWN", self.NOW, self.FRESH, self.BOT_FRESH) == [
+            "ADHOC",
+            "DIAG",
+            "NONAME",
+        ]
 
 
 class TestUndecryptedWarning:
@@ -450,6 +523,7 @@ class TestUndecryptedWarning:
 
     def _reset(self):
         import matrix_vibe_bot as m
+
         m._UNDECRYPTED_PENDING.clear()
         m._UNDECRYPTED_LAST_WARN = 0.0
         m._UNDECRYPTED_WAS_STUCK = False
@@ -457,14 +531,16 @@ class TestUndecryptedWarning:
 
     def _cfg(self):
         import os
+
         os.environ.pop("MATRIX_UNDECRYPTED_WARN_SECONDS", None)
         os.environ.pop("MATRIX_UNDECRYPTED_WARN_REPEAT_SECONDS", None)
-        return SimpleNamespace(instance_name="volker-arch",
-                               allowed_senders="@foxcris:boehme.cologne",
-                               admin_user="")
+        return SimpleNamespace(
+            instance_name="volker-arch",
+            allowed_senders="@foxcris:boehme.cologne",
+            admin_user="",
+        )
 
     def test_fresh_entry_warns_not(self):
-        import time
         m = self._reset()
         cfg = self._cfg()
         m.undecrypted_note("E1", "@foxcris:boehme.cologne", cfg)
@@ -473,6 +549,7 @@ class TestUndecryptedWarning:
 
     def test_old_entry_warns_with_count_and_instance(self):
         import time
+
         m = self._reset()
         cfg = self._cfg()
         m.undecrypted_note("E1", "@foxcris:boehme.cologne", cfg)
@@ -485,25 +562,31 @@ class TestUndecryptedWarning:
 
     def test_non_allowed_sender_ignored(self):
         import time
+
         m = self._reset()
-        cfg = SimpleNamespace(instance_name="x", allowed_senders="@foxcris:boehme.cologne",
-                              admin_user="")
+        cfg = SimpleNamespace(
+            instance_name="x", allowed_senders="@foxcris:boehme.cologne", admin_user=""
+        )
         m.undecrypted_note("E1", "@stranger:boehme.cologne", cfg)
         assert m.undecrypted_warning(cfg, now=time.time() + 10_000) is None
         assert "E1" not in m._UNDECRYPTED_PENDING
 
     def test_repeat_window_dedupes(self):
         import time
+
         m = self._reset()
         cfg = self._cfg()
         t0 = time.time()
         m.undecrypted_note("E1", "@foxcris:boehme.cologne", cfg)
         assert m.undecrypted_warning(cfg, now=t0 + 200) is not None
         assert m.undecrypted_warning(cfg, now=t0 + 400) is None  # within 3600s
-        assert m.undecrypted_warning(cfg, now=t0 + 3801) is not None  # repeat window passed
+        assert (
+            m.undecrypted_warning(cfg, now=t0 + 3801) is not None
+        )  # repeat window passed
 
     def test_recovery_message_after_resolve(self):
         import time
+
         m = self._reset()
         cfg = self._cfg()
         t0 = time.time()
@@ -517,6 +600,7 @@ class TestUndecryptedWarning:
 
     def test_no_recovery_without_prior_warning(self):
         import time
+
         m = self._reset()
         cfg = self._cfg()
         m.undecrypted_note("E1", "@foxcris:boehme.cologne", cfg)
@@ -526,6 +610,7 @@ class TestUndecryptedWarning:
     def test_eviction_swallows_recovery(self):
         # nach 6h Eviction gilt "aufgegeben" — keine Recovery-Meldung
         import time
+
         m = self._reset()
         cfg = self._cfg()
         t0 = time.time()
@@ -537,9 +622,11 @@ class TestUndecryptedWarning:
 
     def test_disabled_via_env(self):
         import time
+
         m = self._reset()
         cfg = self._cfg()
         import os
+
         os.environ["MATRIX_UNDECRYPTED_WARN_SECONDS"] = "0"
         try:
             m.undecrypted_note("E1", "@foxcris:boehme.cologne", cfg)
@@ -570,45 +657,60 @@ class _FakeContent:
 class TestReplyRouting:
     def test_extract_reply_to_present(self):
         from matrix_vibe_bot import extract_reply_to
-        ev = SimpleNamespace(content=_FakeContent(_FakeMsg("hi", SimpleNamespace(event_id="$parent:org"))))
+
+        ev = SimpleNamespace(
+            content=_FakeContent(
+                _FakeMsg("hi", SimpleNamespace(event_id="$parent:org"))
+            )
+        )
         assert extract_reply_to(ev) == "$parent:org"
 
     def test_extract_reply_to_absent(self):
         from matrix_vibe_bot import extract_reply_to
+
         ev = SimpleNamespace(content=_FakeContent(_FakeMsg("hi", None)))
         assert extract_reply_to(ev) is None
 
     def test_session_ref_from_reply(self):
         import asyncio
+
         from matrix_vibe_bot import session_ref_from_reply
 
         class FakeTimeline:
             async def get_event_timeline_item_by_event_id(self, eid):
                 assert eid == "$parent:org"
-                return SimpleNamespace(content=_FakeContent(
-                    _FakeMsg("[s:bb2329e5] alte antwort", None)))
+                return SimpleNamespace(
+                    content=_FakeContent(_FakeMsg("[s:bb2329e5] alte antwort", None))
+                )
 
         ref = asyncio.run(session_ref_from_reply(FakeTimeline(), "$parent:org"))
         assert ref == ("bb2329e5", None)
 
     def test_session_ref_from_reply_none(self):
         import asyncio
+
         from matrix_vibe_bot import session_ref_from_reply
 
         class FakeTimeline:
             async def get_event_timeline_item_by_event_id(self, eid):
-                return SimpleNamespace(content=_FakeContent(_FakeMsg("keine session", None)))
+                return SimpleNamespace(
+                    content=_FakeContent(_FakeMsg("keine session", None))
+                )
 
         assert asyncio.run(session_ref_from_reply(FakeTimeline(), "$x:org")) is None
 
     def test_session_ref_from_reply_with_instance(self):
         import asyncio
+
         from matrix_vibe_bot import session_ref_from_reply
 
         class FakeTimeline:
             async def get_event_timeline_item_by_event_id(self, eid):
-                return SimpleNamespace(content=_FakeContent(
-                    _FakeMsg("[volker-arch-ki s:bb2329e5] alte antwort", None)))
+                return SimpleNamespace(
+                    content=_FakeContent(
+                        _FakeMsg("[volker-arch-ki s:bb2329e5] alte antwort", None)
+                    )
+                )
 
         ref = asyncio.run(session_ref_from_reply(FakeTimeline(), "$parent:org"))
         assert ref == ("bb2329e5", "volker-arch-ki")
@@ -617,10 +719,12 @@ class TestReplyRouting:
 class TestRelaySwitch:
     def test_default_off(self, tmp_path):
         from matrix_vibe_bot import relay_active
+
         assert relay_active(tmp_path, "sess-1") is False
 
     def test_on_marker(self, tmp_path):
         from matrix_vibe_bot import relay_active, relay_dir
+
         relay_dir(tmp_path).mkdir(parents=True)
         (relay_dir(tmp_path) / "sess-1.on").touch()
         assert relay_active(tmp_path, "sess-1") is True
@@ -628,6 +732,7 @@ class TestRelaySwitch:
 
     def test_env_override(self, tmp_path, monkeypatch):
         from matrix_vibe_bot import relay_active
+
         monkeypatch.setenv("MATRIX_RELAY", "1")
         assert relay_active(tmp_path, "egal") is True
 
@@ -646,10 +751,12 @@ class TestDispatchEventRetry:
     def _no_sleep(monkeypatch):
         async def _noslp(_t):
             return None
+
         monkeypatch.setattr(asyncio, "sleep", _noslp)
 
     def test_retries_until_timeline_item_appears(self, monkeypatch):
         from matrix_vibe_bot import _dispatch_event
+
         self._no_sleep(monkeypatch)
 
         calls = {"n": 0}
@@ -660,7 +767,8 @@ class TestDispatchEventRetry:
                 calls["n"] += 1
                 if calls["n"] < 3:
                     raise RuntimeError(
-                        "Generic: msg='Item with given event ID not found'")
+                        "Generic: msg='Item with given event ID not found'"
+                    )
                 return event
 
         handled = []
@@ -679,8 +787,9 @@ class TestDispatchEventRetry:
         # immer tot (Event-Cache-Korruption), ohne Restart gingen alle
         # Folgenachrichten verloren.
         import os as _os
-        import matrix_vibe_bot
+
         from matrix_vibe_bot import _dispatch_event
+
         self._no_sleep(monkeypatch)
 
         calls = {"n": 0}
@@ -688,8 +797,7 @@ class TestDispatchEventRetry:
         class Timeline:
             async def get_event_timeline_item_by_event_id(self, eid):
                 calls["n"] += 1
-                raise RuntimeError(
-                    "Generic: msg='Item with given event ID not found'")
+                raise RuntimeError("Generic: msg='Item with given event ID not found'")
 
         async def handler(*args):
             raise AssertionError("handler must not run")
@@ -712,24 +820,30 @@ class TestDispatchEventRetry:
         # CHANGED: Fallback — Timeline tot, aber Room.load_or_fetch_event
         # liefert das Event: verarbeiten, dann Restart (exit 75).
         import os as _os
-        from matrix_vibe_bot import _dispatch_event, _text_from_timeline_event
+
+        from matrix_vibe_bot import _dispatch_event
+
         self._no_sleep(monkeypatch)
 
         class Timeline:
             async def get_event_timeline_item_by_event_id(self, eid):
-                raise RuntimeError(
-                    "Generic: msg='Item with given event ID not found'")
+                raise RuntimeError("Generic: msg='Item with given event ID not found'")
 
         # TimelineEvent-aehnliches Objekt (Struktur siehe
         # _text_from_timeline_event)
-        mt = SimpleNamespace(is_TEXT=lambda: True, is_NOTICE=lambda: False,
-                             is_EMOTE=lambda: False,
-                             content=SimpleNamespace(body="!vibe hi"))
-        ml = SimpleNamespace(is_ROOM_MESSAGE=lambda: True, message_type=mt,
-                             in_reply_to_event_id=None)
+        mt = SimpleNamespace(
+            is_TEXT=lambda: True,
+            is_NOTICE=lambda: False,
+            is_EMOTE=lambda: False,
+            content=SimpleNamespace(body="!vibe hi"),
+        )
+        ml = SimpleNamespace(
+            is_ROOM_MESSAGE=lambda: True, message_type=mt, in_reply_to_event_id=None
+        )
         tl_event = SimpleNamespace(
             content=SimpleNamespace(is_MESSAGE_LIKE=lambda: True, content=ml),
-            sender_id="@a:org")
+            sender_id="@a:org",
+        )
 
         async def fallback_fetch(eid):
             return tl_event
@@ -749,13 +863,17 @@ class TestDispatchEventRetry:
 
         cfg = SimpleNamespace(room_id="!room:org")
         with pytest.raises(SystemExit):
-            asyncio.run(_dispatch_event(cfg, Timeline(), handler, "$e:org",
-                                        fallback_fetch=fallback_fetch))
+            asyncio.run(
+                _dispatch_event(
+                    cfg, Timeline(), handler, "$e:org", fallback_fetch=fallback_fetch
+                )
+            )
         assert handled == [("@a:org", "!vibe hi", "$e:org", None)]
         assert exits == [75]
 
     def test_other_errors_raise_immediately(self, monkeypatch):
         from matrix_vibe_bot import _dispatch_event
+
         calls = {"n": 0}
 
         class Timeline:
@@ -772,6 +890,7 @@ class TestDispatchEventRetry:
 
     def test_success_first_try(self):
         from matrix_vibe_bot import _dispatch_event
+
         event = self._event()
 
         class Timeline:
@@ -791,13 +910,22 @@ class TestDispatchEventRetry:
 class TestEvaluateSignatureChainSignedList:
     def test_signed_list_contains_verified_devices(self):
         from matrix_vibe_bot import _evaluate_signature_chain
-        data = {"device_keys": {"@vibe:org": {
-            "DEV1": {"keys": {"ed25519:DEV1": "k"},
-                     "signatures": {"@vibe:org": {"ed25519:SSKKEY": "sig"}}},
-            "DEV2": {"keys": {"ed25519:DEV2": "k"},
-                     "signatures": {"@vibe:org": {"ed25519:DEV2": "sig"}}},
-        }},
-            "self_signing_keys": {"@vibe:org": {"keys": {"ed25519:SSKKEY": "key"}}}}
+
+        data = {
+            "device_keys": {
+                "@vibe:org": {
+                    "DEV1": {
+                        "keys": {"ed25519:DEV1": "k"},
+                        "signatures": {"@vibe:org": {"ed25519:SSKKEY": "sig"}},
+                    },
+                    "DEV2": {
+                        "keys": {"ed25519:DEV2": "k"},
+                        "signatures": {"@vibe:org": {"ed25519:DEV2": "sig"}},
+                    },
+                }
+            },
+            "self_signing_keys": {"@vibe:org": {"keys": {"ed25519:SSKKEY": "key"}}},
+        }
         result = _evaluate_signature_chain(data, "@vibe:org", "DEV2")
         assert result["signed"] == ["DEV1"]
         assert result["unsigned"] == ["DEV2"]
@@ -821,10 +949,13 @@ class TestEvaluateSignatureChain:
 
     def test_all_signed(self):
         from matrix_vibe_bot import _evaluate_signature_chain
-        q = self._keys_query(devices={
-            "DEV1": self._device("DEV1", {"ed25519:SSKKEY": "sig"}),
-            "DEV2": self._device("DEV2", {"ed25519:SSKKEY": "sig"}),
-        })
+
+        q = self._keys_query(
+            devices={
+                "DEV1": self._device("DEV1", {"ed25519:SSKKEY": "sig"}),
+                "DEV2": self._device("DEV2", {"ed25519:SSKKEY": "sig"}),
+            }
+        )
         result = _evaluate_signature_chain(q, "@vibe:org", "DEV1")
         assert result["ssk"] == "ed25519:SSKKEY"
         assert result["own_signed"] is True
@@ -832,19 +963,26 @@ class TestEvaluateSignatureChain:
 
     def test_own_device_unsigned(self):
         from matrix_vibe_bot import _evaluate_signature_chain
-        q = self._keys_query(devices={
-            "DEV1": self._device("DEV1", {"ed25519:DEV1": "sig"}),
-            "DEV2": self._device("DEV2", {"ed25519:SSKKEY": "sig"}),
-        })
+
+        q = self._keys_query(
+            devices={
+                "DEV1": self._device("DEV1", {"ed25519:DEV1": "sig"}),
+                "DEV2": self._device("DEV2", {"ed25519:SSKKEY": "sig"}),
+            }
+        )
         result = _evaluate_signature_chain(q, "@vibe:org", "DEV1")
         assert result["own_signed"] is False
         assert result["unsigned"] == ["DEV1"]
 
     def test_no_self_signing_key(self):
         from matrix_vibe_bot import _evaluate_signature_chain
-        q = self._keys_query(ssk_id=None, devices={
-            "DEV1": self._device("DEV1", {"ed25519:DEV1": "sig"}),
-        })
+
+        q = self._keys_query(
+            ssk_id=None,
+            devices={
+                "DEV1": self._device("DEV1", {"ed25519:DEV1": "sig"}),
+            },
+        )
         result = _evaluate_signature_chain(q, "@vibe:org", "DEV1")
         assert result["ssk"] is None
         assert result["own_signed"] is False
@@ -852,6 +990,7 @@ class TestEvaluateSignatureChain:
 
     def test_device_without_keys(self):
         from matrix_vibe_bot import _evaluate_signature_chain
+
         q = self._keys_query(devices={"DEV1": self._device("DEV1")})
         result = _evaluate_signature_chain(q, "@vibe:org", "DEV1")
         assert result["own_signed"] is False
@@ -862,6 +1001,7 @@ class TestHealMissingDeviceKeysDecision:
 
     def _decide(self, store, in_query, recovery_key):
         from matrix_vibe_bot import heal_missing_device_keys_decision
+
         return heal_missing_device_keys_decision(store, in_query, recovery_key)
 
     def test_heals_when_keys_missing_and_recovery_available(self):
@@ -883,21 +1023,37 @@ class TestOwnDeviceKeysPresent:
     """Fail-open check for the own device's server-side keys."""
 
     def _cfg(self):
-        return SimpleNamespace(data_dir="/tmp", user_id="@vibe:org",
-                               device_id="DEV1")
+        return SimpleNamespace(data_dir="/tmp", user_id="@vibe:org", device_id="DEV1")
 
     def test_present_when_listed(self, monkeypatch):
         import matrix_vibe_bot as bot
-        monkeypatch.setattr(bot, "_query_signature_chain", lambda cfg: {
-            "device_keys": {"@vibe:org": {
-                "DEV1": {"keys": {}, "signatures": {
-                    "@vibe:org": {"ed25519:S": "s"}}}}}}, raising=False)
+
+        monkeypatch.setattr(
+            bot,
+            "_query_signature_chain",
+            lambda cfg: {
+                "device_keys": {
+                    "@vibe:org": {
+                        "DEV1": {
+                            "keys": {},
+                            "signatures": {"@vibe:org": {"ed25519:S": "s"}},
+                        }
+                    }
+                }
+            },
+            raising=False,
+        )
         assert bot.own_device_keys_present(self._cfg()) is True
 
     def test_absent_when_not_listed(self, monkeypatch):
         import matrix_vibe_bot as bot
-        monkeypatch.setattr(bot, "_query_signature_chain", lambda cfg: {
-            "device_keys": {"@vibe:org": {}}}, raising=False)
+
+        monkeypatch.setattr(
+            bot,
+            "_query_signature_chain",
+            lambda cfg: {"device_keys": {"@vibe:org": {}}},
+            raising=False,
+        )
         assert bot.own_device_keys_present(self._cfg()) is False
 
     def test_fails_open_on_query_error(self, monkeypatch):
@@ -914,27 +1070,39 @@ class TestHealMissingDeviceKeys:
     """Store-reset self-heal (network call monkeypatched, tmp data dir)."""
 
     def _cfg(self, tmp_path):
-        return SimpleNamespace(data_dir=tmp_path, user_id="@vibe:org",
-                               device_id="DEV1")
+        return SimpleNamespace(data_dir=tmp_path, user_id="@vibe:org", device_id="DEV1")
 
     def test_noop_without_store(self, tmp_path, monkeypatch):
         import matrix_vibe_bot as bot
+
         assert bot.heal_missing_device_keys(self._cfg(tmp_path)) is False
         assert list(tmp_path.iterdir()) == []
 
     def test_noop_when_keys_present(self, tmp_path, monkeypatch):
         import matrix_vibe_bot as bot
+
         (tmp_path / "matrix-sdk-crypto.sqlite3").write_text("x")
-        monkeypatch.setattr(bot, "_query_signature_chain",
-                            lambda cfg: {"device_keys": {"@vibe:org": {
-                                "DEV1": {"keys": {}, "signatures": {
-                                    "@vibe:org": {"ed25519:S": "s"}}}}}},
-                            raising=False)
+        monkeypatch.setattr(
+            bot,
+            "_query_signature_chain",
+            lambda cfg: {
+                "device_keys": {
+                    "@vibe:org": {
+                        "DEV1": {
+                            "keys": {},
+                            "signatures": {"@vibe:org": {"ed25519:S": "s"}},
+                        }
+                    }
+                }
+            },
+            raising=False,
+        )
         assert bot.heal_missing_device_keys(self._cfg(tmp_path)) is False
         assert (tmp_path / "matrix-sdk-crypto.sqlite3").exists()
 
     def test_resets_store_when_keys_missing(self, tmp_path, monkeypatch):
         import matrix_vibe_bot as bot
+
         (tmp_path / "matrix-sdk-crypto.sqlite3").write_text("x")
         (tmp_path / "matrix-sdk-crypto.sqlite3-wal").write_text("x")
         (tmp_path / "matrix-sdk-state.sqlite3").write_text("x")
@@ -943,8 +1111,12 @@ class TestHealMissingDeviceKeys:
         (cache / "blob").write_text("x")
         (tmp_path / "session.json").write_text("{}")
         (tmp_path / "recovery.key").write_text("k")
-        monkeypatch.setattr(bot, "_query_signature_chain", lambda cfg: {
-            "device_keys": {"@vibe:org": {}}}, raising=False)
+        monkeypatch.setattr(
+            bot,
+            "_query_signature_chain",
+            lambda cfg: {"device_keys": {"@vibe:org": {}}},
+            raising=False,
+        )
         assert bot.heal_missing_device_keys(self._cfg(tmp_path)) is True
         assert not list(tmp_path.glob("matrix-sdk-*.sqlite3*"))
         assert list(cache.iterdir()) == []
@@ -956,11 +1128,14 @@ class TestHealMissingDeviceKeys:
 class TestCheckCommandReport:
     def test_report_contains_all_sections(self):
         from matrix_vibe_bot import check_command_report
+
         cfg = SimpleNamespace(data_dir=None)
-        chain = {"ssk": "ed25519:SSK", "own_signed": False,
-                 "unsigned": ["DEV1", "DEV2"]}
-        report = check_command_report(cfg, "ENABLED", "CREATED",
-                                      "present", chain)
+        chain = {
+            "ssk": "ed25519:SSK",
+            "own_signed": False,
+            "unsigned": ["DEV1", "DEV2"],
+        }
+        report = check_command_report(cfg, "ENABLED", "CREATED", "present", chain)
         assert "cross-signing identity: present" in report
         assert "recovery/SSSS: ENABLED" in report
         assert "key backup: CREATED" in report
@@ -969,10 +1144,10 @@ class TestCheckCommandReport:
 
     def test_report_all_good(self):
         from matrix_vibe_bot import check_command_report
+
         cfg = SimpleNamespace(data_dir=None)
         chain = {"ssk": "ed25519:SSK", "own_signed": True, "unsigned": []}
-        report = check_command_report(cfg, "ENABLED", "CREATED",
-                                      "present", chain)
+        report = check_command_report(cfg, "ENABLED", "CREATED", "present", chain)
         assert "signed by self-signing key" in report
 
 
@@ -1013,19 +1188,30 @@ class TestHelpText:
 
     def test_contains_all_commands(self):
         from matrix_vibe_bot import help_text
+
         t = help_text(self._cfg())
-        for cmd in ("!vibe <prompt>", "[s:xxxxxxxx]", "!vibe@<instanz>",
-                    "!vibe status", "!vibe relay session",
-                    "deactivate", "!trust", "!verify", "!check"):
+        for cmd in (
+            "!vibe <prompt>",
+            "[s:xxxxxxxx]",
+            "!vibe@<instanz>",
+            "!vibe status",
+            "!vibe relay session",
+            "deactivate",
+            "!trust",
+            "!verify",
+            "!check",
+        ):
             assert cmd in t, cmd
 
     def test_lists_known_instances(self):
         from matrix_vibe_bot import help_text
+
         t = help_text(self._cfg(["volker-arch", "volker-arch-ki"]))
         assert "@volker-arch" in t and "@volker-arch-ki" in t
 
     def test_without_known_instances(self):
         from matrix_vibe_bot import help_text
+
         assert "nur die eigene Instanz" in help_text(self._cfg())
 
 
@@ -1038,12 +1224,15 @@ class TestUndecryptedPendingPersistence:
     """
 
     def _cfg(self):
-        return SimpleNamespace(instance_name="volker-arch",
-                               allowed_senders="@foxcris:boehme.cologne",
-                               admin_user="")
+        return SimpleNamespace(
+            instance_name="volker-arch",
+            allowed_senders="@foxcris:boehme.cologne",
+            admin_user="",
+        )
 
     def _reset(self, tmp_path):
         import matrix_vibe_bot as m
+
         m._UNDECRYPTED_PENDING.clear()
         m._UNDECRYPTED_LAST_WARN = 0.0
         m._UNDECRYPTED_WAS_STUCK = False
@@ -1056,6 +1245,7 @@ class TestUndecryptedPendingPersistence:
 
     def test_note_persists_to_disk(self, tmp_path):
         import json
+
         m = self._reset(tmp_path)
         try:
             m.undecrypted_note('E1', '@foxcris:boehme.cologne', self._cfg())
@@ -1077,6 +1267,7 @@ class TestUndecryptedPendingPersistence:
 
     def test_resolve_removes_from_disk(self, tmp_path):
         import json
+
         m = self._reset(tmp_path)
         try:
             m.undecrypted_note('E1', '@foxcris:boehme.cologne', self._cfg())
