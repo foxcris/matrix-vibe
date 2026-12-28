@@ -46,7 +46,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Trivy filesystem scan (CRITICAL/HIGH fail)
-        uses: aquasecurity/trivy-action@0.28.0
+        # CHANGED: unprefixed tag 0.28.0 was removed upstream (supply-chain
+        # incident); pin to safe v-prefixed release instead
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           severity: CRITICAL,HIGH
