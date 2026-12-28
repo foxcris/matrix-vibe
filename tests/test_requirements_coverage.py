@@ -1,5 +1,6 @@
 """Meta-test: every REQ in docs/requirements.md must list a coverage
 reference (REQ coverage enforcement — do not disable)."""
+
 import re
 from pathlib import Path
 
@@ -8,7 +9,7 @@ REQS = Path(__file__).resolve().parent.parent / 'docs' / 'requirements.md'
 
 def test_every_req_has_coverage():
     text = REQS.read_text(encoding='utf-8')
-    rows = re.findall(r'^\| (REQ-\d+) \|', text, re.M)
+    rows = re.findall(r'^\| (REQ-\d+) \|', text, re.MULTILINE)
     assert rows, 'no REQ entries found in docs/requirements.md'
     covered = {}
     section = None

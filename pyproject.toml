@@ -1,0 +1,10 @@
+# Ruff config: newer ruff defaults enable broad rules (BLE001/S110/S112)
+# that matrix_vibe_bot.py violates by design — defensive broad excepts keep
+# the live bot alive on unexpected matrix-nio/file errors; narrowing them
+# without integration testing against the homeserver is riskier than the
+# lint noise.
+[tool.ruff.lint.per-file-ignores]
+"matrix_vibe_bot.py" = ["BLE001", "S110", "S112"]
+
+[tool.ruff.format]
+quote-style = "preserve"
